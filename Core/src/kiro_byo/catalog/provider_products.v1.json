@@ -1,0 +1,159 @@
+{
+  "schema_version": 1,
+  "platform_groups": {
+    "xiaomi-tokenplan": "xiaomi",
+    "qwen-tokenplan": "qwen"
+  },
+  "product_ids": {
+    "xiaomi": "api",
+    "xiaomi-tokenplan": "token-plan",
+    "qwen": "api",
+    "qwen-tokenplan": "token-plan",
+    "custom": "compatible-endpoint"
+  },
+  "platform_display_names": {
+    "xiaomi": "小米 MiMo / Xiaomi",
+    "qwen": "阿里云百炼 / Qwen"
+  },
+  "account_handlers": {
+    "deepseek": "deepseek-balance",
+    "moonshot": "moonshot-balance"
+  },
+  "credential_rejections": {
+    "xiaomi-tokenplan": [
+      {
+        "prefix": "sk-",
+        "message": "检测到小米按量付费 API Key（sk-）。请使用“小米 MiMo / Xiaomi”统一入口。"
+      }
+    ]
+  },
+  "special_profiles": {
+    "qwen-tokenplan": {
+      "default_profile_id": "cn-beijing",
+      "credential_prefixes": [
+        "sk-sp-"
+      ],
+      "profiles": [
+        {
+          "id": "cn-beijing",
+          "display_name": "Token Plan · 华北2（北京）",
+          "base_url": "https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1",
+          "entitlement": "subscription",
+          "region": "cn-beijing",
+          "catalog_policy": "live"
+        }
+      ]
+    },
+    "xiaomi": {
+      "default_profile_id": "payg",
+      "profiles": [
+        {
+          "id": "payg",
+          "display_name": "按量 API",
+          "base_url": "https://api.xiaomimimo.com/v1",
+          "entitlement": "usage",
+          "discovery_url": "https://api.xiaomimimo.com/v1/models",
+          "catalog_policy": "live"
+        }
+      ],
+      "credential_prefixes": [
+        "sk-"
+      ]
+    },
+    "xiaomi-tokenplan": {
+      "default_profile_id": "cn",
+      "credential_prefixes": [
+        "tp-",
+        "ttp-"
+      ],
+      "profiles": [
+        {
+          "id": "cn",
+          "display_name": "Token Plan · 中国",
+          "base_url": "https://token-plan-cn.xiaomimimo.com/v1",
+          "entitlement": "subscription",
+          "region": "cn",
+          "catalog_policy": "live"
+        },
+        {
+          "id": "sgp",
+          "display_name": "Token Plan · 新加坡",
+          "base_url": "https://token-plan-sgp.xiaomimimo.com/v1",
+          "entitlement": "subscription",
+          "region": "sgp",
+          "catalog_policy": "live"
+        },
+        {
+          "id": "ams",
+          "display_name": "Token Plan · 欧洲",
+          "base_url": "https://token-plan-ams.xiaomimimo.com/v1",
+          "entitlement": "subscription",
+          "region": "ams",
+          "catalog_policy": "live"
+        }
+      ]
+    },
+    "minimax": {
+      "default_profile_id": "global",
+      "profiles": [
+        {
+          "id": "global",
+          "display_name": "Global",
+          "base_url": "https://api.minimax.io/anthropic/v1",
+          "entitlement": "usage",
+          "region": "global",
+          "discovery_auth": "x-api-key",
+          "catalog_policy": "live"
+        },
+        {
+          "id": "cn",
+          "display_name": "中国大陆",
+          "base_url": "https://api.minimax.cn/anthropic/v1",
+          "entitlement": "usage",
+          "region": "cn",
+          "discovery_auth": "x-api-key",
+          "catalog_policy": "live"
+        }
+      ],
+      "extra_products": [
+        {
+          "id": "token-plan",
+          "display_name": "MiniMax Token Plan",
+          "default_profile_id": "global",
+          "entitlement_override": "subscription",
+          "account_capabilities": [
+            "quota"
+          ],
+          "account_handler": "minimax-token-plan",
+          "credential_prefixes": [
+            "sk-cp"
+          ]
+        }
+      ]
+    },
+    "qwen": {
+      "credential_prefixes": [
+        "sk-"
+      ]
+    }
+  },
+  "credential_ambiguities": {
+    "qwen": {
+      "sk-sp-": "百炼 Token Plan 与 Coding Plan 使用相同的 sk-sp- 前缀，无法仅凭 Key 确认。请在现有 Base URL 设置中粘贴控制台提供的套餐地址（Token Plan: https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1；Coding Plan: https://coding.dashscope.aliyuncs.com/v1）。"
+    }
+  },
+  "credential_kinds": {
+    "xiaomi": {
+      "sk-": "usage",
+      "tp-": "personal-subscription",
+      "ttp-": "team-subscription"
+    },
+    "qwen": {
+      "sk-sp-": "subscription-unknown",
+      "sk-": "usage"
+    },
+    "minimax": {
+      "sk-cp": "subscription-unknown"
+    }
+  }
+}

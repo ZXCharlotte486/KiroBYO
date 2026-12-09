@@ -1,0 +1,461 @@
+{
+  "schema_version": 4,
+  "id": "tiga",
+  "display_name": "Tiga Policy Pack",
+  "short_name": "Tiga",
+  "description": "Tiga 是 Kiro BYO 的通用智能路由模式，综合任务需求、模型能力与运行反馈动态决定执行方式，兼顾效率与可靠性。",
+  "default_policy": "multi",
+  "policies": [
+    {
+      "id": "sky",
+      "semantics": {
+        "display_name": "Sky Type",
+        "localized_name": "空中型",
+        "description": "空中型：面向所有任务兼容的 Agent 模型开放选择，优先低延迟和低成本，以最快的安全路径完成任务。Fast 是偏好而非门槛；普通任务单 Agent，只有高风险才考虑复核。思考 Auto 时偏关闭，力度由形态按模型真实支持档位决定。",
+        "short_description": "迅捷 · 经济｜优先响应速度与调用成本"
+      },
+      "execution": {
+        "reasoning_intent": "economy",
+        "routing": {
+          "tier_pool": "fast",
+          "quality": 0.12,
+          "speed": 0.62,
+          "economy": 0.26,
+          "complexity_shift": {
+            "mode": "adaptive",
+            "strength": 0.12,
+            "center": 0.5,
+            "speed_share": 0.55,
+            "economy_share": 0.45
+          },
+          "tier_fallback": "prefer",
+          "fallback_scoring": {
+            "quality": 0.0,
+            "speed": 0.55,
+            "economy": 0.45,
+            "reliability": 0.0
+          },
+          "adaptive": {
+            "cold_start_margin": 0.02,
+            "cold_start_samples": 4,
+            "cold_start_risk_max": 0.18,
+            "discovery_interval": 18
+          },
+          "fit": {
+            "task_match_bonus": 0.018
+          },
+          "task_biases": {
+            "casual": {
+              "quality": -0.04,
+              "speed": 0.025,
+              "economy": 0.015
+            },
+            "code": {
+              "quality": 0.035,
+              "speed": -0.015,
+              "economy": -0.02
+            }
+          }
+        },
+        "secondary": {
+          "role": "verify",
+          "objective": "economy",
+          "reviewer": "not_weaker",
+          "trigger": {
+            "complexity_gte": 0.97,
+            "reasoning_any": [
+              "xhigh",
+              "max"
+            ],
+            "verification_value_gte": 0.92
+          },
+          "reason": "exceptional-risk turn; fast-role cross-check",
+          "rationale": "rare verifier reserved for exceptional task risk",
+          "single_mode": "fast_single_pass",
+          "multi_mode": "fast_verified",
+          "reasoning_intent": "economy",
+          "requires_substantive_work": true,
+          "scoring": {
+            "quality": 0.16,
+            "speed": 0.4,
+            "economy": 0.34,
+            "reliability": 0.1
+          },
+          "prefer_different_provider": true
+        },
+        "reasoning": {
+          "thinking_auto": "prefer_off",
+          "effort_auto": "lowest"
+        },
+        "orchestration": {
+          "objective": "latency",
+          "topology": "adaptive",
+          "max_agents": 2,
+          "max_parallel": 1,
+          "max_depth": 1,
+          "worker_mode": "none",
+          "worker_tier_pool": "fast",
+          "worker_reasoning_intent": "economy",
+          "single_writer": true
+        }
+      }
+    },
+    {
+      "id": "multi",
+      "semantics": {
+        "display_name": "Multi Type",
+        "localized_name": "复合型",
+        "description": "复合型：默认灵活适应，不锁厂商或等级。根据每次任务的复杂度、模态、工具、上下文与运行证据，从所有合格模型选择主模型；必要时动态委派只读 Worker 或复核，不为多模型而多模型。思考 Auto 和力度都按具体调用自适应。",
+        "short_description": "智能 · 自适｜按任务动态择模，按需协作"
+      },
+      "execution": {
+        "reasoning_intent": "inherit",
+        "routing": {
+          "tier_pool": "any",
+          "quality": 0.5,
+          "speed": 0.25,
+          "economy": 0.25,
+          "complexity_shift": {
+            "mode": "adaptive",
+            "strength": 0.35,
+            "center": 0.5,
+            "speed_share": 0.55,
+            "economy_share": 0.45
+          },
+          "tier_fallback": "prefer",
+          "fallback_scoring": {
+            "quality": 1.0,
+            "speed": 0.0,
+            "economy": 0.0,
+            "reliability": 0.0
+          },
+          "adaptive": {
+            "cold_start_margin": 0.028,
+            "cold_start_samples": 4,
+            "cold_start_risk_max": 0.18,
+            "discovery_interval": 12
+          },
+          "task_biases": {
+            "casual": {
+              "quality": -0.12,
+              "speed": 0.06,
+              "economy": 0.06
+            },
+            "research": {
+              "quality": 0.14,
+              "speed": -0.07,
+              "economy": -0.07
+            },
+            "code": {
+              "quality": 0.11,
+              "speed": -0.035,
+              "economy": -0.075
+            },
+            "tool": {
+              "quality": 0.07,
+              "speed": -0.025,
+              "economy": -0.045
+            },
+            "vision": {
+              "quality": 0.07,
+              "speed": -0.035,
+              "economy": -0.035
+            },
+            "long_context": {
+              "quality": 0.14,
+              "speed": -0.07,
+              "economy": -0.07
+            }
+          },
+          "fit": {
+            "task_match_bonus": 0.058
+          }
+        },
+        "secondary": {
+          "role": "verify",
+          "objective": "value",
+          "reviewer": "not_weaker",
+          "trigger": {
+            "complexity_gte": 0.92,
+            "reasoning_any": [
+              "xhigh",
+              "max"
+            ],
+            "verification_value_gte": 0.82
+          },
+          "reason": "exceptionally hard turn; bounded value-oriented verification",
+          "rationale": "rare verifier enabled only when the normal Auto path is not enough",
+          "single_mode": "balanced_single_pass",
+          "multi_mode": "balanced_verified",
+          "reasoning_intent": "balanced",
+          "requires_substantive_work": true,
+          "scoring": {
+            "quality": 0.47,
+            "speed": 0.21,
+            "economy": 0.2,
+            "reliability": 0.12
+          },
+          "prefer_different_provider": true
+        },
+        "reasoning": {
+          "thinking_auto": "adaptive",
+          "effort_auto": "adaptive"
+        },
+        "orchestration": {
+          "objective": "value",
+          "topology": "adaptive",
+          "max_agents": 5,
+          "max_parallel": 2,
+          "max_depth": 2,
+          "worker_mode": "adaptive",
+          "worker_tier_pool": "fast",
+          "worker_reasoning_intent": "economy",
+          "worker_breadth_gte": 0.5,
+          "worker_parallelizability_gte": 0.38,
+          "worker_tool_intensity_gte": 0.55,
+          "worker_write_intensity_lte": 0.28,
+          "single_writer": true
+        }
+      }
+    },
+    {
+      "id": "power",
+      "semantics": {
+        "display_name": "Power Type",
+        "localized_name": "强力型",
+        "description": "强力型：面向所有任务兼容的 Agent 模型开放选择，质量、工具可靠性及复杂问题处理优先；Strong 是偏好而非硬门槛。必要时由不弱于主模型的合格模型复核，质量缺乏可信证据时谨慎比较。思考 Auto 倾向开启，力度由形态决定。",
+        "short_description": "深度 · 攻坚｜优先模型能力与复杂任务质量"
+      },
+      "execution": {
+        "reasoning_intent": "high",
+        "routing": {
+          "tier_pool": "strong",
+          "quality": 0.76,
+          "speed": 0.14,
+          "economy": 0.1,
+          "tool_bias": 0.06,
+          "complexity_shift": {
+            "mode": "adaptive",
+            "strength": 0.3,
+            "center": 0.5,
+            "speed_share": 0.55,
+            "economy_share": 0.45
+          },
+          "tier_fallback": "prefer",
+          "fit": {
+            "task_match_bonus": 0.055
+          },
+          "task_biases": {
+            "research": {
+              "quality": 0.09,
+              "speed": -0.045,
+              "economy": -0.045
+            },
+            "code": {
+              "quality": 0.065,
+              "speed": -0.03,
+              "economy": -0.035
+            },
+            "tool": {
+              "quality": 0.04,
+              "speed": -0.02,
+              "economy": -0.02
+            }
+          }
+        },
+        "secondary": {
+          "role": "verify",
+          "objective": "quality",
+          "reviewer": "not_weaker",
+          "trigger": {
+            "complexity_gte": 0.5,
+            "code": true,
+            "reasoning_any": [
+              "high",
+              "xhigh",
+              "max"
+            ],
+            "verification_value_gte": 0.54
+          },
+          "reason": "reliability-first verification by an equal or stronger model",
+          "self_reason": "no equal or stronger peer; self-verification",
+          "rationale": "strong verifier enabled for reliability",
+          "single_mode": "strong_single_pass",
+          "multi_mode": "strong_verified",
+          "reasoning_intent": "high",
+          "requires_substantive_work": true,
+          "scoring": {
+            "quality": 0.82,
+            "speed": 0.0,
+            "economy": 0.0,
+            "reliability": 0.18
+          },
+          "prefer_different_provider": true
+        },
+        "reasoning": {
+          "thinking_auto": "prefer_on",
+          "effort_auto": "highest"
+        },
+        "orchestration": {
+          "objective": "quality",
+          "topology": "adaptive",
+          "max_agents": 5,
+          "max_parallel": 3,
+          "max_depth": 2,
+          "worker_mode": "adaptive",
+          "worker_tier_pool": "strong",
+          "worker_reasoning_intent": "high",
+          "worker_breadth_gte": 0.48,
+          "worker_parallelizability_gte": 0.4,
+          "worker_tool_intensity_gte": 0.55,
+          "worker_write_intensity_lte": 0.38,
+          "single_writer": true
+        }
+      }
+    },
+    {
+      "id": "glitter",
+      "semantics": {
+        "display_name": "Glitter Type",
+        "localized_name": "闪耀型",
+        "description": "闪耀型：积极扩大合格模型与独立证据的搜索面，Leader 负责最终判断与唯一写入，只读 Worker 优先跨模型探索并汇总不同证据，Reviewer 独立核查；探索不直接替换高风险主模型，也不绕过权限或接口能力。 对纯问候等明确低价值请求，启用本地单模型免协作；实质任务仍按质量优先协作。",
+        "short_description": "汇聚 · 广搜｜多模型积极查证，交叉复核并汇聚结果"
+      },
+      "execution": {
+        "reasoning_intent": "maximum",
+        "routing": {
+          "tier_pool": "strong",
+          "quality": 0.94,
+          "speed": 0.04,
+          "economy": 0.02,
+          "context_bias": 0.1,
+          "tool_bias": 0.08,
+          "primary_tier_pool": "strong",
+          "tier_fallback": "prefer",
+          "complexity_shift": {
+            "center": 0.5,
+            "speed_share": 0.55,
+            "economy_share": 0.45
+          },
+          "fit": {
+            "task_match_bonus": 0.065
+          },
+          "task_biases": {
+            "research": {
+              "quality": 0.06,
+              "speed": -0.03,
+              "economy": -0.03
+            },
+            "code": {
+              "quality": 0.035,
+              "speed": -0.02,
+              "economy": -0.015
+            }
+          }
+        },
+        "secondary": {
+          "role": "review",
+          "objective": "quality",
+          "reviewer": "not_weaker",
+          "trigger": {
+            "always": true
+          },
+          "reason": "independent maximum-quality final review",
+          "self_reason": "no equal or stronger peer; self-review by the primary model",
+          "rationale": "maximum-quality final review is mandatory",
+          "single_mode": "maximum_quality_single_pass",
+          "multi_mode": "maximum_quality_reviewed",
+          "reasoning_intent": "maximum",
+          "scoring": {
+            "quality": 0.82,
+            "speed": 0.0,
+            "economy": 0.0,
+            "reliability": 0.18
+          },
+          "prefer_different_provider": true
+        },
+        "reasoning": {
+          "thinking_auto": "adaptive_per_call",
+          "effort_auto": "adaptive_per_call"
+        },
+        "sticky": true,
+        "collaboration": "relay",
+        "collaboration_tier_pool": "fast",
+        "collaboration_provider_affinity": 0.0,
+        "collaboration_routing": {
+          "tier_pool": "fast",
+          "quality": 0.22,
+          "speed": 0.46,
+          "economy": 0.32,
+          "complexity_shift": {
+            "mode": "adaptive",
+            "strength": 0.3,
+            "center": 0.0,
+            "speed_share": 0.4666666667,
+            "economy_share": 0.5333333333
+          },
+          "tier_fallback": "prefer",
+          "tool_bias": 0.08,
+          "adaptive": {
+            "enabled": true,
+            "history_limit": 500,
+            "half_life_days": 3.0,
+            "reliability_prior": 0.94,
+            "reliability_prior_weight": 6.0,
+            "sample_full": 24,
+            "task_sample_full": 16,
+            "confidence_medium": 8,
+            "confidence_high": 30,
+            "latency_ttft_weight": 0.32,
+            "latency_total_weight": 0.68,
+            "runtime_speed_floor": 0.3,
+            "runtime_speed_span": 0.6,
+            "runtime_speed_single": 0.58,
+            "speed_alpha_base": 0.66,
+            "speed_alpha_speed_weight": 0.0,
+            "speed_alpha_min": 0.66,
+            "speed_alpha_max": 0.66,
+            "speed_blend_ceiling": 0.75,
+            "reliability_base": 0.18,
+            "reliability_quality_weight": 0.14,
+            "reliability_min": 0.18,
+            "reliability_max": 0.26,
+            "reliability_task_weight": 0.75,
+            "reliability_adjustment_floor": -0.12,
+            "reliability_adjustment_ceiling": 0.08,
+            "discovery_interval": 3
+          },
+          "fit": {
+            "deep_reasoning_bonus": 0.1,
+            "reasoning_unsupported_penalty": 0.22,
+            "effort_match_bonus": 0.04,
+            "code_tool_bonus": 0.03,
+            "code_quality_bonus": 0.04,
+            "image_unknown_penalty": 0.08,
+            "tool_unknown_penalty": 0.06,
+            "context_headroom_bonus": 0.025,
+            "thinking_on_align_bonus": 0.035,
+            "thinking_off_align_bonus": 0.025,
+            "thinking_on_conflict_penalty": 0.05,
+            "thinking_off_conflict_penalty": 0.035
+          }
+        },
+        "orchestration": {
+          "objective": "capability",
+          "topology": "leader-worker",
+          "max_agents": 6,
+          "max_parallel": 4,
+          "max_depth": 2,
+          "worker_mode": "always",
+          "worker_tier_pool": "fast",
+          "worker_reasoning_intent": "economy",
+          "single_writer": true,
+          "lightweight_single_pass": true
+        }
+      }
+    }
+  ],
+  "default": true,
+  "localized_name": "",
+  "plugin_version": "0.5.0"
+}

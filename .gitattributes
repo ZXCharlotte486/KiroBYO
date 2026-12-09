@@ -1,0 +1,3 @@
+# Runtime fingerprints, policy manifests and generated UI stamps hash exact bytes.
+# Preserve the reviewed bytes on Windows and Linux, irrespective of core.autocrlf.
+* -text

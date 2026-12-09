@@ -1,0 +1,80 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 860" width="840" height="860" role="img" aria-labelledby="title desc">
+<title id="title">Cardinal System 0.11.1 当前架构</title><desc id="desc">逻辑归属与实际交付边界，非服务拓扑</desc>
+<rect width="840" height="860" rx="18" fill="#f5f7fb"/>
+<g font-family="system-ui, Microsoft YaHei, sans-serif" fill="#243247">
+<text x="420" y="34" font-size="24" font-weight="650" text-anchor="middle">Cardinal System · Kiro BYO 0.11.1</text>
+<text x="420" y="56" font-size="13" font-weight="400" text-anchor="middle">实际源码归属与交付边界 · 公开发布候选</text>
+<rect x="30" y="72" width="780" height="66" rx="10" fill="#fff" stroke="#aab7cc"/>
+<text x="420" y="96" font-size="19" font-weight="600" text-anchor="middle">KiroCrew ≥ 0.15.0-rc.6 · Host</text>
+<text x="420" y="119" font-size="14" font-weight="400" text-anchor="middle">Gateway / 工作区 / 身份 / 权限 / 原生任务图（宿主所有）</text>
+<path d="M420 138 V155" stroke="#8799b5" stroke-width="2"/><path d="M415 149 L420 155 L425 149" fill="none" stroke="#8799b5" stroke-width="2"/>
+<rect x="30" y="155" width="780" height="52" rx="10" fill="#e9eff9" stroke="#aab7cc"/>
+<text x="420" y="177" font-size="17" font-weight="600" text-anchor="middle">ACP v1 · Crew Compatibility Adapter</text>
+<text x="420" y="195" font-size="12" font-weight="400" text-anchor="middle">语义预检、补丁事务、取消、会话确认；不是官方开放插件 API</text>
+<path d="M420 207 V224" stroke="#8799b5" stroke-width="2"/><path d="M415 218 L420 224 L425 218" fill="none" stroke="#8799b5" stroke-width="2"/>
+<rect x="30" y="224" width="780" height="493" rx="10" fill="#edf2fa" stroke="#829bc1"/>
+<text x="420" y="250" font-size="18" font-weight="650" text-anchor="middle">Cardinal System · 五大逻辑职责（不是五个进程）</text>
+<rect x="45" y="263" width="750" height="82" rx="10" fill="#fff" stroke="#c8d2e1"/>
+<text x="100" y="286" font-size="15" font-weight="650" text-anchor="middle">Resource</text>
+<text x="100" y="307" font-size="12" font-weight="400" text-anchor="middle">资源</text>
+<rect x="160.0" y="276" width="203.0" height="56" rx="10" fill="#f2f5fa" stroke="#9eb1c8"/>
+<text x="261.5" y="298" font-size="14" font-weight="600" text-anchor="middle">Provider</text>
+<text x="261.5" y="316" font-size="11" font-weight="400" text-anchor="middle">Core 组成</text>
+<rect x="371.0" y="276" width="203.0" height="56" rx="10" fill="#f2f5fa" stroke="#9eb1c8"/>
+<text x="472.5" y="298" font-size="14" font-weight="600" text-anchor="middle">Model</text>
+<text x="472.5" y="316" font-size="11" font-weight="400" text-anchor="middle">Core 组成</text>
+<rect x="582.0" y="276" width="203.0" height="56" rx="10" fill="#f2f5fa" stroke="#9eb1c8"/>
+<text x="683.5" y="298" font-size="14" font-weight="600" text-anchor="middle">Account</text>
+<text x="683.5" y="316" font-size="11" font-weight="400" text-anchor="middle">Core 组成</text>
+<rect x="45" y="350" width="750" height="82" rx="10" fill="#fff" stroke="#c8d2e1"/>
+<text x="100" y="373" font-size="15" font-weight="650" text-anchor="middle">Runtime</text>
+<text x="100" y="394" font-size="12" font-weight="400" text-anchor="middle">运行</text>
+<rect x="160.0" y="363" width="203.0" height="56" rx="10" fill="#f2f5fa" stroke="#9eb1c8"/>
+<text x="261.5" y="385" font-size="14" font-weight="600" text-anchor="middle">Agent Harness</text>
+<text x="261.5" y="403" font-size="11" font-weight="400" text-anchor="middle">Core 组成</text>
+<rect x="371.0" y="363" width="203.0" height="56" rx="10" fill="#f2f5fa" stroke="#9eb1c8"/>
+<text x="472.5" y="385" font-size="14" font-weight="600" text-anchor="middle">Session</text>
+<text x="472.5" y="403" font-size="11" font-weight="400" text-anchor="middle">Core 组成</text>
+<rect x="582.0" y="363" width="203.0" height="56" rx="10" fill="#f2f5fa" stroke="#9eb1c8"/>
+<text x="683.5" y="385" font-size="14" font-weight="600" text-anchor="middle">Task</text>
+<text x="683.5" y="403" font-size="11" font-weight="400" text-anchor="middle">Core 组成</text>
+<rect x="45" y="437" width="750" height="82" rx="10" fill="#fff" stroke="#c8d2e1"/>
+<text x="100" y="460" font-size="15" font-weight="650" text-anchor="middle">Decision</text>
+<text x="100" y="481" font-size="12" font-weight="400" text-anchor="middle">决策</text>
+<rect x="160.0" y="450" width="150.25" height="56" rx="10" fill="#f2f5fa" stroke="#9eb1c8"/>
+<text x="235.125" y="472" font-size="14" font-weight="600" text-anchor="middle">Decision Engine</text>
+<text x="235.125" y="490" font-size="11" font-weight="400" text-anchor="middle">Core 组成</text>
+<rect x="318.25" y="450" width="150.25" height="56" rx="10" fill="#e3f2ed" stroke="#9eb1c8"/>
+<text x="393.375" y="472" font-size="14" font-weight="600" text-anchor="middle">Tiga</text>
+<text x="393.375" y="490" font-size="11" font-weight="400" text-anchor="middle">独立策略 ZIP</text>
+<rect x="476.5" y="450" width="150.25" height="56" rx="10" fill="#e3f2ed" stroke="#9eb1c8"/>
+<text x="551.625" y="472" font-size="14" font-weight="600" text-anchor="middle">Dyna</text>
+<text x="551.625" y="490" font-size="11" font-weight="400" text-anchor="middle">独立策略 ZIP</text>
+<rect x="634.75" y="450" width="150.25" height="56" rx="10" fill="#f6efe0" stroke="#9eb1c8" stroke-dasharray="5 4"/>
+<text x="709.875" y="472" font-size="14" font-weight="600" text-anchor="middle">Gaia</text>
+<text x="709.875" y="490" font-size="11" font-weight="400" text-anchor="middle">私有 / 不随包</text>
+<rect x="45" y="524" width="750" height="82" rx="10" fill="#fff" stroke="#c8d2e1"/>
+<text x="100" y="547" font-size="15" font-weight="650" text-anchor="middle">Capability</text>
+<text x="100" y="568" font-size="12" font-weight="400" text-anchor="middle">能力</text>
+<rect x="160.0" y="537" width="308.5" height="56" rx="10" fill="#e3f2ed" stroke="#9eb1c8"/>
+<text x="314.25" y="559" font-size="14" font-weight="600" text-anchor="middle">Format</text>
+<text x="314.25" y="577" font-size="11" font-weight="400" text-anchor="middle">默认内置可拆模块</text>
+<rect x="476.5" y="537" width="308.5" height="56" rx="10" fill="#e3f2ed" stroke="#9eb1c8"/>
+<text x="630.75" y="559" font-size="14" font-weight="600" text-anchor="middle">Tool</text>
+<text x="630.75" y="577" font-size="11" font-weight="400" text-anchor="middle">默认内置可拆模块</text>
+<rect x="45" y="611" width="750" height="82" rx="10" fill="#fff" stroke="#c8d2e1"/>
+<text x="100" y="634" font-size="15" font-weight="650" text-anchor="middle">Management</text>
+<text x="100" y="655" font-size="12" font-weight="400" text-anchor="middle">管理</text>
+<rect x="160.0" y="624" width="308.5" height="56" rx="10" fill="#e3f2ed" stroke="#9eb1c8"/>
+<text x="314.25" y="646" font-size="14" font-weight="600" text-anchor="middle">BYOM</text>
+<text x="314.25" y="664" font-size="11" font-weight="400" text-anchor="middle">默认内置可拆模块</text>
+<rect x="476.5" y="624" width="308.5" height="56" rx="10" fill="#f2f5fa" stroke="#9eb1c8"/>
+<text x="630.75" y="646" font-size="14" font-weight="600" text-anchor="middle">Diagnostics</text>
+<text x="630.75" y="664" font-size="11" font-weight="400" text-anchor="middle">Core 组成</text>
+<path d="M420 717 V734" stroke="#8799b5" stroke-width="2"/><path d="M415 728 L420 734 L425 728" fill="none" stroke="#8799b5" stroke-width="2"/>
+<rect x="30" y="734" width="780" height="68" rx="10" fill="#e9eff9" stroke="#aab7cc"/>
+<text x="420" y="758" font-size="18" font-weight="650" text-anchor="middle">Cardinal Core · 公共基础</text>
+<text x="420" y="779" font-size="13" font-weight="400" text-anchor="middle">ACP / 配置 / 凭据 / 生命周期 / 预算 / 状态 / 安全边界 / 共享协议</text>
+<text x="420" y="824" font-size="13" font-weight="400" text-anchor="middle">Provider Transport 与专项工具协议：受实际配置、能力、宿主审批限制</text>
+<text x="420" y="845" font-size="12" font-weight="400" text-anchor="middle">默认模块 BYOM / Format / Tool；变更需重新应用集成及重启 · 未承诺热插拔</text>
+</g></svg>

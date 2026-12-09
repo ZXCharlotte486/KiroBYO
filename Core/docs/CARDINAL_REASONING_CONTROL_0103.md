@@ -1,0 +1,7 @@
+# 0.10.3 Reasoning Control candidate
+
+- Concrete session explicit preference overrides stored model preference; changing model clears session lock. Routed Types retain their per-model locks and existing seven-form policies. Normal Crew UI still exposes its existing effort control; legacy ACP thinking setter is supported without adding a UI control.
+- Explicit On/Off is not softened into provider default by the round negotiation. Explicit Auto uses model default on concrete selection. Compaction reads concrete preference. Telemetry records resolved preference, not proof of provider internal reasoning.
+- Gemini On removes stale Off parameters; declared supported effort is encoded. MINIMAL is not true Off; unmapped hard requests are rejected. Bedrock Converse maps documented adaptive Claude deployments to additionalModelRequestFields, without guessing unrelated models or ARNs. Adaptive On permits reasoning, not a guarantee of emitted reasoning text.
+- Existing user settings, plugin policies, UI, Crew integration and other modules unchanged. No additional dependency or backend service.
+- 286 selected Python tests, 78 subtests, 156 Node tests, five locale checks. Seven new targeted tests include actual ACP new/config/prompt through local HTTP. No commercial endpoint or Windows/Crew runtime validation; all protocol capabilities are not exhaustively certified. Prior RC4 static evidence inherited, not rerun. release_approved=false.

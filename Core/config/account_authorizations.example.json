@@ -1,0 +1,151 @@
+{
+  "your-openai-instance-id": {
+    "provider": "openai",
+    "host": "api.openai.com",
+    "credential_ref": "env:BYO_OPENAI_ADMIN_KEY"
+  },
+  "your-anthropic-instance-id": {
+    "provider": "anthropic",
+    "host": "api.anthropic.com",
+    "credential_ref": "env:BYO_ANTHROPIC_ADMIN_KEY"
+  },
+  "your-openrouter-instance-id": {
+    "provider": "router",
+    "host": "openrouter.ai",
+    "credential_ref": "env:BYO_OPENROUTER_MANAGEMENT_KEY"
+  },
+  "your-tencent-instance-id": {
+    "provider": "tencent",
+    "host": "tokenhub.tencentmaas.com",
+    "credential_ref": "env:BYO_TENCENT_READONLY_JSON",
+    "region": "ap-guangzhou",
+    "mode": "personal",
+    "product_type": "personal"
+  },
+  "your-tencent-team-instance-id": {
+    "provider": "tencent",
+    "host": "tokenhub.tencentmaas.com",
+    "credential_ref": "env:BYO_TENCENT_TEAM_READONLY_JSON",
+    "region": "ap-guangzhou",
+    "mode": "team",
+    "team_id": "tp-ent-EXAMPLE",
+    "api_key_id": "ak-tp-example"
+  },
+  "your-xai-instance-id": {
+    "provider": "xai",
+    "host": "api.x.ai",
+    "credential_ref": "env:BYO_XAI_MANAGEMENT_KEY",
+    "team_id": "your-team-id"
+  },
+  "your-alibaba-payg-instance-id": {
+    "provider": "alibaba",
+    "host": "dashscope.aliyuncs.com",
+    "credential_ref": "env:BYO_ALIBABA_READONLY_JSON",
+    "mode": "payg",
+    "billing_host": "business.aliyuncs.com",
+    "include_billing": true,
+    "management_region": "cn-beijing"
+  },
+  "your-alibaba-team-instance-id": {
+    "provider": "alibaba",
+    "host": "token-plan.ap-southeast-1.maas.aliyuncs.com",
+    "credential_ref": "env:BYO_ALIBABA_TEAM_READONLY_JSON",
+    "mode": "team",
+    "management_region": "ap-southeast-1"
+  },
+  "your-tencent-payg-instance-id": {
+    "provider": "tencent",
+    "host": "tokenhub.tencentmaas.com",
+    "credential_ref": "env:BYO_TENCENT_BILLING_JSON",
+    "mode": "payg",
+    "include_billing": true
+  },
+  "your-mistral-instance-id": {
+    "provider": "mistral",
+    "host": "api.mistral.ai",
+    "credential_ref": "env:BYO_MISTRAL_ADMIN_KEY"
+  },
+  "your-alibaba-personal-instance-id": {
+    "provider": "alibaba",
+    "host": "token-plan.ap-southeast-1.maas.aliyuncs.com",
+    "credential_ref": "env:BYO_ALIBABA_CONSOLE_ACCESS_TOKEN",
+    "mode": "personal",
+    "management_region": "ap-southeast-1",
+    "console_site": "international"
+  },
+  "your-ark-payg-instance-id": {
+    "provider": "volcengine",
+    "host": "ark.cn-beijing.volces.com",
+    "credential_ref": "env:BYO_ARK_READONLY_JSON",
+    "mode": "payg",
+    "currency": "CNY"
+  },
+  "your-ark-agent-personal-instance-id": {
+    "provider": "volcengine",
+    "host": "ark.cn-beijing.volces.com",
+    "credential_ref": "env:BYO_ARK_READONLY_JSON",
+    "mode": "agent-personal"
+  },
+  "your-ark-agent-team-instance-id": {
+    "provider": "volcengine",
+    "host": "ark.cn-beijing.volces.com",
+    "credential_ref": "env:BYO_ARK_READONLY_JSON",
+    "mode": "agent-team",
+    "seat_id": "your-seat-id"
+  },
+  "your-ark-coding-personal-instance-id": {
+    "provider": "volcengine",
+    "host": "ark.cn-beijing.volces.com",
+    "credential_ref": "env:BYO_ARK_READONLY_JSON",
+    "mode": "coding-personal"
+  },
+  "your-bedrock-instance-id": {
+    "provider": "aws",
+    "host": "bedrock-runtime.us-east-1.amazonaws.com",
+    "credential_ref": "env:BYO_AWS_BILLING_JSON",
+    "linked_account_id": "123456789012",
+    "allow_paid_queries": false
+  },
+  "your-gemini-instance-id": {
+    "provider": "google",
+    "host": "generativelanguage.googleapis.com",
+    "credential_ref": "env:BYO_GOOGLE_BILLING_ACCESS_TOKEN",
+    "billing_project": "billing-project",
+    "usage_project": "gemini-project",
+    "export_table": "billing-project.billing.gcp_billing_export_v1_EXAMPLE",
+    "service_id": "AAAA-BBBB-CCCC",
+    "location": "US",
+    "maximum_bytes_billed": 1000000000,
+    "allow_paid_queries": false
+  },
+  "your-alibaba-team-beijing-instance-id": {
+    "provider": "alibaba",
+    "host": "token-plan.cn-beijing.maas.aliyuncs.com",
+    "credential_ref": "env:BYO_ALIBABA_TEAM_READONLY_JSON",
+    "mode": "team",
+    "management_region": "cn-beijing",
+    "seat_id": "your-seat-id",
+    "include_shared_packages": false
+  },
+  "your-baidu-instance-id": {
+    "provider": "baidu",
+    "host": "qianfan.baidubce.com",
+    "credential_ref": "env:BYO_BAIDU_READONLY_JSON",
+    "mode": "payg",
+    "currency": "CNY"
+  },
+  "your-glm-team-instance-id": {
+    "provider": "zhipu",
+    "host": "open.bigmodel.cn",
+    "mode": "team",
+    "organization_id": "org-EXAMPLE",
+    "project_id": "proj-EXAMPLE"
+  },
+  "your-ark-coding-team-instance-id": {
+    "provider": "volcengine",
+    "host": "ark.cn-beijing.volces.com",
+    "credential_ref": "env:BYO_ARK_READONLY_JSON",
+    "mode": "coding-team",
+    "seat_id": "your-seat-id"
+  }
+}

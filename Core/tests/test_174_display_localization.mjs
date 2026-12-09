@@ -1,0 +1,37 @@
+import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
+import test from 'node:test'
+import {inspectCapabilityImport} from '../ui/model_capability_json.mjs'
+
+const ui=readFileSync(new URL('../ui/index.mjs',import.meta.url),'utf8')
+const css=readFileSync(new URL('../ui/styles.mjs',import.meta.url),'utf8')
+
+test('historical traces and settings use the full English form label from the stable ID',()=>{
+  const records=ui.slice(ui.indexOf('function RecordsPage('),ui.indexOf('function PluginZipField('))
+  assert.ok(records.includes('catalogPolicyName(modeCatalog,d.pack,d.policy,d.policy_label)'))
+  assert.ok(!records.includes('.replace(/ Type$/'))
+  assert.match(ui,/function modePolicyName\(mode\)\{return canonicalFormName\(mode\?\.policy,/)
+})
+
+test('provider list supplement labels come from locale resources',()=>{
+  for(const key of ['provider.manage.add_ids','provider.manage.ids_field','provider.manage.save_ids']){
+    assert.ok(ui.includes(`tr('${key}')`),key)
+  }
+})
+
+test('an invalid JSON template carries a translation key without weakening validation',()=>{
+  assert.throws(()=>inspectCapabilityImport({schema_version:'obsolete'},[],[]),{
+    name:'CapabilityImportError',code:'schema_version',
+  })
+})
+
+test('Tasks keeps schedules on the left, model settings on the right and sources below',()=>{
+  assert.match(css,/grid-template-areas:"schedules models" "activity activity"/)
+  assert.match(css,/grid-template-areas:"schedules" "models" "activity"/)
+  assert.match(css,/grid-template-rows:minmax\(0,1fr\) auto/)
+  const zh=JSON.parse(readFileSync(new URL('../src/kiro_byo/locales/zh-CN.json',import.meta.url),'utf8'))
+  assert.equal(zh['task_view.background_model'],'后台模型')
+  const tasks=ui.slice(ui.indexOf('function TasksPage('),ui.indexOf('function RecordsPage('))
+  assert.ok(tasks.includes('optionsForTask.filter(option=>backgroundPin(option.value))'))
+  assert.ok(tasks.includes('expected_model:configuredBackground'))
+})

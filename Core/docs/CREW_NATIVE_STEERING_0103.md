@@ -1,0 +1,11 @@
+# Crew native steering compatibility — 0.10.3
+
+Source baseline: Crew 0.15.0-rc.4 supplied archive. `acp/_dispatch.py`, `acp/session_handle_steering.py`, `acp/session_handle_dispatch.py`, `dashboard/steer_retract.py`, `dashboard/steer_settle.py` and `agent_sdk/backends_turns.py` establish the wire and ownership contract.
+
+- The existing ACP receipt ledger emits native `steering_queued` and `steering_consumed` discriminants with exact wire text, retaining prior diagnostic metadata on the same frame. There is no separate queue or new UI.
+- `_session/steer/clear` answers `cleared: true` before emitting `AgentExecutionUserMessageCleared` only for unread entries actually removed. Normal terminal release uses `steering_cleared`, never the explicit-drop event. New messages can still be admitted during a live turn. Crew owns edit, unsend, requeue and sibling resend.
+- Persisted injection and its notification are ordered under the session lock. A clear overtaking an already-started provider interrupt can resume the original task; cancellation remains authoritative. Tool replay policy is unchanged. A consumption notification proves durable transcript injection, not completed model processing. Existing failure recovery remains, and exact remote execution/consumption cannot be established from local tests.
+- Automation origin has host-application framing; original text is echoed for Crew settlement.
+- Optional `ACP_BACKENDS_STEER_RETRACT` membership is added at the existing turn owner only where the source exposes it. Exact prior BYO projection upgrades in place; original source and repeated transform pass. No version whitelist changes.
+
+Validation: 189 selected Python passed, 4 skipped, 7 subtests passed; 160 Node tests and five locale audits passed. RC4 actual source static preflight 28 seams and 5 JS files; source audit still needs_review for tool permission projection. Pure RC4 classifier and settlement functions were executed with benign fixture data and isolated dependencies. Not a live Crew dashboard edit/unsend/requeue test; no Windows, provider billing, complete regression, or multi-agent live steering acceptance. Existing model, memory and tool behavior otherwise preserved. release_approved=false.

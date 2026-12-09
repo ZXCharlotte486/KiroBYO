@@ -1,0 +1,97 @@
+{
+  "account_gallery_browser_checks": 264,
+  "account_gallery_cases": 44,
+  "account_module": "independent Core functional package",
+  "account_regression": "132 Python targeted; 53 Node account tests",
+  "acp_protocol_version": 1,
+  "acp_v2_preview": "research only; no wire upgrade",
+  "architecture_layer_modules": 155,
+  "architecture_layers": 8,
+  "audit_0111": {
+    "architecture": "passed",
+    "baseline_python": "3188 passed, 26 failed, 22 skipped",
+    "final_targeted": "71 passed; all 4 new failures corrected and retested",
+    "full_python_before_final_four_fixes": "3197 passed, 29 failed, 22 skipped, 109 subtests passed",
+    "limitations": "No final full rerun after last fixes; no Windows or real API or CVE audit",
+    "locales": "5 passed",
+    "node": "248 passed",
+    "release_approved": false,
+    "remaining_baseline_overlap": 25,
+    "typescript": "stamp check only"
+  },
+  "baseline_source_kind": "0.11.0 Cardinal Account Quota Grid Full",
+  "baseline_source_sha256": "361683adb0b24dae0784943a4c8f06e1fb0f0f2559141e00579bb2d8ceb8e880",
+  "billing_e2e": "not_verified",
+  "build_id": "0.11.1+3291070039760bcd",
+  "candidate_label": "0.11.1 public source audit candidate",
+  "cardinal_groups": {
+    "Capability": [
+      "Format",
+      "Tool"
+    ],
+    "Decision": [
+      "Decision Engine",
+      "Tiga",
+      "Dyna",
+      "Gaia"
+    ],
+    "Management": [
+      "BYOM",
+      "Diagnostics"
+    ],
+    "Resource": [
+      "Provider",
+      "Model",
+      "Account"
+    ],
+    "Runtime": [
+      "Agent Harness",
+      "Session",
+      "Task"
+    ]
+  },
+  "cardinal_modules": {
+    "byom": "installed",
+    "format_module": "installed",
+    "tool_layer": "installed"
+  },
+  "cardinal_source_ownership": {
+    "Account": 17,
+    "Agent Harness": 20,
+    "BYOM": 2,
+    "Core": 67,
+    "Decision Engine": 20,
+    "Diagnostics": 17,
+    "Dyna": 1,
+    "Format": 10,
+    "Gaia": 9,
+    "Model": 17,
+    "Provider": 48,
+    "Session": 16,
+    "Task": 5,
+    "Tiga": 1,
+    "Tool": 56
+  },
+  "chat_decision_source_alignment": "109 Python tests passed, 1 skipped; 37 Node tests passed; 60 Chromium offline layout combinations passed; 22 source identities matched; 5 locales and architecture gate passed; Windows/live provider/full regression not verified",
+  "closed_choice_decision": "213 targeted Python passed, 21 subtests passed; 40 Node passed; 5 locale and architecture gates; native MiMo and OpenAI-compatible mock HTTP; 5 stale legacy max_tokens assertions corrected against documented native max_completion_tokens; no Windows/live provider/full regression",
+  "crew_minimum": "0.15.0-rc.6",
+  "crew_source_verified": false,
+  "crew_static_preflight": "Compared public RC6 loader initialization sequence; executable offline reproduction and scoped migration tested. Actual installed Windows host and live runtime not verified.",
+  "crew_target": "0.15.0-rc.6",
+  "embedded_status_recovery": "94 targeted Python tests and 71 Node tests passed; isolated embedded package without top-level kiro_byo validated status, accounts and records; Windows/live provider/full suite not verified",
+  "form_decision_capability_alignment": "241 targeted Python tests passed; 29 subtests passed; 17 Node tests passed; offline fixtures, no Windows/live provider validation; final full regression not run",
+  "offline_acceptance": "90 targeted Python regressions passed after corrections; 200 Node tests; locale and architecture gates. Earlier full run 3070 passed, 31 failed, 27 skipped, 109 subtests passed; 28 of 31 failures reproduced on original archive; remaining 3 selection cases passed after correction. Full suite not rerun after last corrections.",
+  "plugin_versions": {
+    "Dyna": "0.5.0",
+    "Gaia": "0.5.0",
+    "Tiga": "0.5.0"
+  },
+  "provider_api_e2e": "not_verified",
+  "public_distribution": "Core, Tiga, Dyna only; Gaia private source excluded",
+  "record_usage_alignment": "201 targeted Python tests; 97 Node tests; five locales and architecture gate passed; no live Windows/provider verification or final full regression",
+  "release_approved": false,
+  "request_reliability_regression": "217 Python passed; 3 skipped; 21 subtests passed; 69 Node passed; real Crew background owner migration verified; full suite and Windows/live APIs not verified",
+  "runtime_sha256": "3291070039760bcd34cc71efe9ec7b3dbbd476a76862979c3a0cba7674211874",
+  "version": "0.11.1",
+  "windows_e2e": "not_verified"
+}

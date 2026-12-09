@@ -1,0 +1,16 @@
+Kiro BYO 0.11.1 · 账户界面对齐记录
+Build ID: 0.11.1+3291070039760bcd | Crew 0.15.0-rc.6 | release_approved=false
+
+实际实现（仓库相对路径）：
+Core/ui/account_view.mjs：统一余额、额度、账单、分组及六项本地用量渲染；无可靠比例时显示金额/数量；未知值 —；区分零额度与查询失败；团队/席位/API Key 不合计重复额度。
+Core/ui/styles.mjs、workspace.mjs：实际样式；单环左右结构，多个窗口按详情宽度和范围分组自适应。不是按品牌固定环数。
+Core/src/kiro_byo/accounts/service.py、usage.py：统一账户载荷；local_usage_snapshot/retained_usage_projection 将保留 Turn 的 provider receipts 与可关联事件合并；相同调用不重复统计。历史多模型归属不明确时留作未分配。记录关闭不代表历史数据被删除。六项为完成调用、输入、输出、缓存读取、缓存写入、推理；缺少上报不等于零。失败请求有真实上报时保留其记录，用量范围按实际投影口径，不与官方账单等同。
+Core/ui/index.mjs、records_sync.mjs：页面可见时每五秒检查记录 revision，必要时独立拉取 /accounts?local_only=1；保留官方更新时间。记录与总览使用同一保留用量口径；对话 / 决策来源合并但 form_decision 仍独立。时间采用本地记录时间格式；官方周期/重置时间维持接口语义。
+
+账户支持边界：详见 ../ACCOUNT_MODULE_110.md 后续增量与 accounts/resolver.py、queries.py、reports.py、cloud_billing.py、alibaba.py、tencent.py、volcengine.py、baidu.py。余额、个人/团队、5 小时/日/周/月、分模型、席位、组织账单等均按实际返回展示；兼容候选不是商业账户认证。GLM 团队、火山 Coding 企业等须满足配置和返回契约。AWS/Google 付费账单查询仍需明确授权。小米等未确认团队接口不伪造。
+
+图鉴：43 个公开测试 fixture + 1 个无供应商空态 = 44。所有额度、金额与调用数据均是离线模拟；图鉴复用本构建 accountView、时间格式函数、CSS 与 zh-CN 文案（外框是独立预览适配，非 Crew Electron 全页面）。模拟刷新不发送网络请求。无旧版/建议版渲染器，不将历史实现当作当前实现。可用 Core/docs/release-0.11.1/generate_account_gallery.py 从本仓库重新生成。
+
+历史 0.11.0 账户回归 132 Python、53 Node、44×3×2=264 DOM 检查是历史证据，不冒充 0.11.1 全量验收。此版本已知限制：真实商业账户、Windows 宿主、完整外部及媒体调用采集、已丢失的历史明细和最终全量回归尚未完成。详见 ../RELEASE_AUDIT_0111.md。
+
+本次 0.11.1 文档复验（2026-12-09）：Chromium 以内存 HTML 加载（环境禁止 file:// 导航），44 案例 × 1500/1024/600 px × 浅色/深色 = 264 检查全部通过；43 个有供应商案例均有六项用量、详情区无横向溢出，空态可渲染；未发生脚本异常或 HTTP/HTTPS 请求。单例切换、主题、展开与模拟刷新已验证。未进行 Windows Electron 实机或真实账户请求。
