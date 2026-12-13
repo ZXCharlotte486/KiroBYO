@@ -41,9 +41,12 @@ _TRACE_ENV = "KIRO_BYO_RUNTIME_TRACE"
 _TRACE_SINK_ENV = "KIRO_BYO_TRACE_SINK"
 _VALID_MODES = frozenset({"off", "metadata", "full"})
 _VALID_SINKS = frozenset({"async", "sync"})
-# Reads flush queued rows first. Bound the wait like the durable state lock so
-# a stalled writer cannot hang a reader; on timeout the persisted prefix wins.
-_READ_FLUSH_TIMEOUT_SECONDS = 15.0
+# Reads flush queued rows first, but stay well inside Crew's 10 s getState
+# budget. On timeout the persisted prefix is returned instead of blocking.
+_READ_FLUSH_TIMEOUT_SECONDS = 2.0
+# Clear is an explicit destructive action: give queued rows more time to land
+# so a late writer cannot resurrect events the caller just removed.
+_CLEAR_FLUSH_TIMEOUT_SECONDS = 15.0
 _SECRET_KEYS = frozenset({
     "api_key", "apikey", "authorization", "proxy-authorization", "x-api-key",
     "token", "access_token", "refresh_token", "password", "secret", "client_secret",
@@ -262,13 +265,13 @@ class RuntimeTraceStore:
         return result
 
     def clear(self) -> int:
-        self._flush_best_effort()
+        self._flush_best_effort(_CLEAR_FLUSH_TIMEOUT_SECONDS)
         with self._lock, _file_transaction_lock(self.path):
             return _clear_jsonl(self.path)
 
     def clear_unprotected(self, *, run_ids: set[str], session_ids: set[str]) -> int:
         """Clear only history not linked to any protected recovery Run."""
-        self._flush_best_effort()
+        self._flush_best_effort(_CLEAR_FLUSH_TIMEOUT_SECONDS)
         with self._lock, _file_transaction_lock(self.path):
             return _clear_unprotected_jsonl(self.path, run_ids=run_ids, session_ids=session_ids)
 
