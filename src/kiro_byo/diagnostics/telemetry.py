@@ -163,6 +163,10 @@ class TurnTelemetry:
     decision_returned: bool | None = None
     decision_mode_pack: str = ""
     decision_mode_type: str = ""
+    # Auxiliary routing/form-decision call usage. BYO's provider-round counters
+    # exclude it, but Crew's PromptResponse totals (and therefore a Crew token
+    # row) include it. Kept separate so neither scope is silently conflated.
+    decision_usage: dict[str, int] | None = None
     # Minimal usage-only receipt, excluded from execution/learning evidence.
     accounting_only: bool = False
 
@@ -329,6 +333,18 @@ def build_usage_breakdown(
     call_basis = turn.tool_call_token_basis or (
         "provider_reported" if call_tokens is not None else "unavailable")
 
+    decision = turn.decision_usage if isinstance(turn.decision_usage, dict) else None
+    decision_totals: dict[str, int] | None = None
+    if decision is not None:
+        candidate = {
+            "input_tokens": _nonneg_int(decision.get("input_tokens")) or 0,
+            "output_tokens": _nonneg_int(decision.get("output_tokens")) or 0,
+            "cached_read_tokens": _nonneg_int(decision.get("cached_tokens")) or 0,
+            "cached_write_tokens": _nonneg_int(decision.get("cache_write_tokens")) or 0,
+            "reasoning_tokens": _nonneg_int(decision.get("reasoning_tokens")) or 0,
+        }
+        decision_totals = candidate if any(candidate.values()) else None
+
     return {
         "schema_version": USAGE_BREAKDOWN_SCHEMA_VERSION,
         "kind": "turn_usage_breakdown",
@@ -354,7 +370,9 @@ def build_usage_breakdown(
             "cache_read_reported": cache_reported,
             "cache_write_reported": bool(turn.cache_write_usage_reported),
             "reasoning_reported": bool(turn.reasoning_usage_reported),
+            "excludes_decision_usage": decision_totals is not None,
         },
+        "decision_usage": decision_totals,
         "cache": {
             "read_tokens": _nonneg_int(turn.cached_tokens) or 0,
             "write_tokens": _nonneg_int(turn.cache_write_tokens) or 0,
@@ -411,6 +429,7 @@ def usage_meta_payload(
             "cache_read_tokens": totals["cached_read_tokens"],
             "cache_write_tokens": totals["cached_write_tokens"],
             "reasoning_tokens": totals["reasoning_tokens"],
+            "decision_usage": breakdown["decision_usage"],
             "tool_calls": tools["calls"],
             "tool_schema_bytes": tools["schema_bytes"],
             "tool_schema_token_estimate": tools["schema_token_estimate"],

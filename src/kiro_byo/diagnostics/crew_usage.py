@@ -91,10 +91,10 @@ def crew_usage_schema() -> dict[str, Any]:
             "non_zero_fields": list(_BILLED_FIELDS),
         },
         "byo_field_map": {
-            "input": "turn_totals.input_tokens",
-            "output": "turn_totals.output_tokens",
-            "cache_create": "turn_totals.cached_write_tokens",
-            "cache_read": "turn_totals.cached_read_tokens",
+            "input": "turn_totals.input_tokens + decision_usage.input_tokens",
+            "output": "turn_totals.output_tokens + decision_usage.output_tokens",
+            "cache_create": "turn_totals.cached_write_tokens + decision_usage.cached_write_tokens",
+            "cache_read": "turn_totals.cached_read_tokens + decision_usage.cached_read_tokens",
             "duration_ms": "turn.total_ms",
             "context_used": "context.used_tokens (0 when unavailable)",
             "context_window": "context.window_tokens (0 when unavailable)",
@@ -171,6 +171,10 @@ def _count(value: Any) -> int:
     return min(int(round(number)), _MAX_COUNT)
 
 
+def _combined_count(first: Any, second: Any) -> int:
+    return min(_MAX_COUNT, _count(first) + _count(second))
+
+
 def usage_has_billing(row: dict[str, Any]) -> bool:
     """Mirror Crew's gate: at least one billable counter is non-zero."""
     for key in _BILLED_FIELDS:
@@ -242,9 +246,11 @@ def build_crew_usage_row(
 
     ``slot`` and ``app`` are Crew-owned identity values. They must be supplied
     explicitly; a guessed value would misattribute the row in Crew's dashboard.
-    ``cost``/``credits`` remain zero because BYO receives no USD or credit
-    billing from the provider, and ``context_sum`` remains zero because BYO has
-    no Crew compaction sum counter.
+    Token columns mirror BYO's ACP PromptResponse totals: provider-wide round
+    counters plus the separately logged routing-decision receipt, which Crew
+    bills in the same prompt response. ``cost``/``credits`` remain zero because
+    BYO receives no USD or credit billing from the provider, and ``context_sum``
+    remains zero because BYO has no Crew compaction sum counter.
     """
     if not isinstance(slot, str) or not slot.strip():
         raise ValueError("crew usage row requires an explicit slot")
@@ -253,6 +259,7 @@ def build_crew_usage_row(
     breakdown = build_usage_breakdown(turn)
     totals = breakdown["turn_totals"]
     context = breakdown["context"]
+    decision = breakdown["decision_usage"] or {}
     resolved_stop = stop_reason if isinstance(stop_reason, str) else ""
     if not resolved_stop and turn.outcome == "cancelled":
         resolved_stop = "cancelled"
@@ -263,10 +270,12 @@ def build_crew_usage_row(
         "app": app.strip(),
         "provider": provider if isinstance(provider, str) and provider else str(turn.provider_id or ""),
         "model": model if isinstance(model, str) and model else str(turn.served_model or ""),
-        "input": _count(totals["input_tokens"]),
-        "output": _count(totals["output_tokens"]),
-        "cache_create": _count(totals["cached_write_tokens"]),
-        "cache_read": _count(totals["cached_read_tokens"]),
+        "input": _combined_count(totals["input_tokens"], decision.get("input_tokens")),
+        "output": _combined_count(totals["output_tokens"], decision.get("output_tokens")),
+        "cache_create": _combined_count(
+            totals["cached_write_tokens"], decision.get("cached_write_tokens")),
+        "cache_read": _combined_count(
+            totals["cached_read_tokens"], decision.get("cached_read_tokens")),
         "cost": 0.0,
         "credits": 0,
         "turns": 1,

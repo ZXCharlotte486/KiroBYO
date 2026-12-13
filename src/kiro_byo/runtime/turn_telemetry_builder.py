@@ -97,6 +97,24 @@ def _context_window(model: Any) -> tuple[int | None, str]:
     return window, "served_model_declared"
 
 
+def _decision_usage(state: Any) -> dict[str, int] | None:
+    """Routing-decision call usage, kept separate from provider-round totals.
+
+    Crew's PromptResponse totals include this receipt (it is a real billed call),
+    while ``state.input_tokens`` does not. ``None`` means nothing was reported.
+    """
+    raw = getattr(state, "decision_usage", None)
+    if not isinstance(raw, dict):
+        return None
+    out: dict[str, int] = {}
+    for key in ("input_tokens", "output_tokens", "cached_tokens",
+                "cache_write_tokens", "reasoning_tokens"):
+        value = raw.get(key)
+        if type(value) is int and value > 0:
+            out[key] = value
+    return out or None
+
+
 def _tool_token_fields(state: Any, schema_bytes: Any) -> dict[str, Any]:
     """Exact schema bytes plus a labelled estimate; never invent call tokens."""
     estimate = estimate_tool_schema_tokens(schema_bytes)
@@ -183,6 +201,7 @@ def build_turn_telemetry(
         stream_chunks=state.stream_chunks,
         stream_chars=state.stream_chars,
         provider_usage=getattr(state, "provider_usage", None),
+        decision_usage=_decision_usage(state),
         input_tokens=state.input_tokens,
         direct_input_tokens=getattr(state, "direct_input_tokens", None),
         peak_direct_input_tokens=getattr(state, "peak_direct_input_tokens", None),
@@ -310,6 +329,7 @@ def build_background_accounting_telemetry(session: Any, state: Any, *, outcome: 
         cache_write_usage_reported=state.cache_write_usage_reported,
         reasoning_usage_reported=state.reasoning_usage_reported,
         provider_usage=getattr(state, "provider_usage", None),
+        decision_usage=_decision_usage(state),
         run_id=state.turn_run_id, turn_id=state.turn_trace_id,
         request_source=source, request_source_basis=basis,
         request_utility_purpose=purpose_for_source(getattr(session, "active_utility_purpose", ""), source),
