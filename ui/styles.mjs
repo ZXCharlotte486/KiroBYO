@@ -31,6 +31,9 @@ export const CSS=`
 .ka-card{border:1px solid var(--ka-border);background:var(--ka-surface);border-radius:11px;padding:11px;min-width:0}.ka-card.soft{background:var(--ka-surface-2)}.ka-card-title{font-size:11px;font-weight:700}.ka-scroll{height:100%;min-height:0;overflow:auto;scrollbar-gutter:stable}.ka-empty{height:100%;min-height:72px;display:flex;align-items:center;justify-content:center;text-align:center;color:var(--ka-muted);font-size:11px;padding:18px}.ka-row{display:flex;align-items:center;gap:7px;flex-wrap:wrap}.ka-between{display:flex;align-items:center;justify-content:space-between;gap:10px}.ka-col{display:flex;flex-direction:column;gap:8px}.ka-grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .ka-btn{border:1px solid var(--ka-border);background:var(--ka-surface);border-radius:8px;padding:7px 10px;cursor:pointer;font-size:10px}.ka-btn:hover:not(:disabled){background:var(--ka-hover)}.ka-btn:disabled{opacity:.48;cursor:not-allowed}.ka-btn.primary{background:var(--ka-accent);border-color:var(--ka-accent);color:var(--ka-accent-fg)}.ka-btn.danger{color:var(--ka-danger);border-color:color-mix(in srgb,var(--ka-danger) 40%,var(--ka-border))}.ka-btn.ghost{border-color:transparent;background:transparent}.ka-btn.small{padding:5px 8px;font-size:9px}
 .ka-input,.ka-textarea{width:100%;border:1px solid var(--ka-border);background:var(--ka-input);color:var(--ka-text);border-radius:8px;padding:7px 9px;outline:none;font-size:11px}.ka-input:focus,.ka-textarea:focus{border-color:var(--ka-accent)}.ka-textarea{min-height:78px;resize:vertical}.ka-field{display:flex;flex-direction:column;gap:4px;font-size:9px;color:var(--ka-muted)}
+/* Manual model-id catalog: match the neighboring provider disclosure summary. */
+.ka-provider-manual-catalog{min-width:0}
+.ka-provider-manual-catalog>summary{font-size:11px;color:var(--ka-muted);cursor:pointer}
 .ka-select-wrap{position:relative;min-width:0}.ka-select-trigger{width:100%;display:flex;align-items:center;justify-content:space-between;gap:9px;border:1px solid var(--ka-border);border-radius:8px;background:var(--ka-input);padding:7px 9px;cursor:pointer;text-align:left;font-size:10px}.ka-select-menu{position:absolute;z-index:50;left:0;right:0;top:calc(100% + 4px);max-height:260px;overflow:auto;border:1px solid var(--ka-border);border-radius:9px;background:var(--ka-surface);box-shadow:0 12px 28px rgba(0,0,0,.14);padding:4px}.ka-select-option{display:flex;width:100%;justify-content:space-between;gap:8px;padding:7px 8px;border:0;background:transparent;border-radius:6px;text-align:left;cursor:pointer;font-size:10px}.ka-select-option:hover,.ka-select-option.focused{background:var(--ka-hover)}.ka-select-option.selected{font-weight:700}.ka-select-group-label{padding:6px 8px 3px;color:var(--ka-muted);font-size:8px;letter-spacing:.08em}.ka-select-arrow{color:var(--ka-muted)}.ka-select-trigger:disabled{opacity:.55;cursor:not-allowed}
 .ka-tabs{display:flex;gap:3px;padding:3px;border:1px solid var(--ka-border);background:var(--ka-surface-2);border-radius:9px;flex:0 0 auto;width:max-content;max-width:100%;overflow:auto}.ka-tab{border:0;background:transparent;padding:6px 9px;border-radius:6px;color:var(--ka-muted);cursor:pointer;white-space:nowrap;font-size:9px}.ka-tab.on{background:var(--ka-surface);color:var(--ka-text);font-weight:700;box-shadow:0 0 0 1px var(--ka-border)}
 .ka-metrics{display:grid;grid-template-columns:repeat(var(--cols,4),minmax(0,1fr));gap:0;border:1px solid var(--ka-border);background:var(--ka-surface);border-radius:12px;overflow:hidden;flex:0 0 auto}.ka-metric{padding:10px 12px;min-width:0}.ka-metric+.ka-metric{border-left:1px solid var(--ka-border-soft)}.ka-metric .k{font-size:8px;color:var(--ka-muted)}.ka-metric .v{font-size:17px;font-weight:750;margin-top:2px}.ka-metric .sub{font-size:8px;color:var(--ka-muted);margin-top:1px}
@@ -108,6 +111,8 @@ export const CSS=`
 .ka-cap-triangle{flex:0 0 20px;width:20px;height:20px;transform:rotate(0);transform-origin:50% 50%;transition:transform .15s ease;display:block}
 .ka-cap-detail[open]>summary .ka-cap-triangle,.ka-cap-verify[open]>summary .ka-cap-triangle,.ka-cap-options-detail[open]>summary .ka-cap-triangle{transform:rotate(90deg)}
 .ka-cap-detail .ka-cap-detail{padding-left:0}
+/* Semantic modifier on the specialized-task disclosure; visuals come from .ka-cap-detail. */
+.ka-cap-special{/* no extra declarations */}
 .ka-cap-evidence{border-top:1px solid var(--ka-border-soft)}.ka-cap-evidence-row{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;padding:9px 0;border-bottom:1px solid var(--ka-border-soft);font-size:10px}
 .ka-cap-evidence-row span{overflow-wrap:anywhere}.ka-cap-evidence-row span:nth-child(2){color:var(--ka-muted)}
 .ka-cap-source-summary{display:grid;gap:8px;padding:8px 0;font-size:11px}.ka-cap-source-summary>div{display:flex;justify-content:space-between;gap:12px}.ka-cap-source-summary span{color:var(--ka-muted);text-align:right}
@@ -747,7 +752,7 @@ export const CSS=`
   margin:5px 5px 3px;padding:7px 3px 5px;
   font-weight:650;letter-spacing:.045em;
 }
-.ka-root .ka-setting-nav button{position:relative}
+
 .ka-root .ka-setting-nav button.on{box-shadow:inset 2px 0 0 var(--ka-sao-trace)}
 .ka-root :is(.ka-provider-model-head,.ka-model-v4-column-head){
   font-weight:650;letter-spacing:.018em;
@@ -807,7 +812,7 @@ export const CSS=`
 }
 /* Stable chrome: a single quiet boundary instead of nested card frames. */
 .ka-root .ka-side{background:var(--bg);border-right:1px solid var(--ka-quiet-hairline)}
-.ka-root .ka-main{background:var(--bg)}
+
 .ka-root :is(.ka-panel,.ka-card,.ka-side-config,.ka-model-v4-catalog,.ka-type-card){
   border-radius:var(--ka-quiet-radius);box-shadow:none;
 }
@@ -817,11 +822,8 @@ export const CSS=`
 }
 .ka-root .ka-brand::after{border-color:var(--ka-quiet-hairline)}
 .ka-root :is(.ka-panel,.ka-card,.ka-side-config,.ka-model-v4-catalog){border-color:var(--ka-quiet-hairline)}
-.ka-root .ka-page-copy h1{font-size:23px;font-weight:650;letter-spacing:-.025em;line-height:1.3}
-.ka-root .ka-page-copy h1::before{
-  width:2px;flex-basis:2px;height:20px;border:0;
-  background:var(--ka-sao-trace);transform:none;border-radius:2px;
-}
+
+
 .ka-root .ka-page-head::after{width:64px;border-color:var(--ka-quiet-hairline)}
 .ka-root .ka-page-copy p,.ka-root .ka-panel-head p{font-size:12px;line-height:1.55;letter-spacing:0}
 .ka-root :is(.ka-panel-head h2,.ka-card-title){font-weight:650;letter-spacing:-.012em}
@@ -842,9 +844,11 @@ export const CSS=`
 .ka-root .ka-navbtn.on .ka-ic{background:transparent;border-color:transparent;color:var(--ka-accent)}
 /* Read-only current-mode summary: no integration metrics or navigation actions. */
 .ka-root .ka-side-config{background:var(--ka-surface);padding:12px 12px 13px}
+/* retained: must stay before context/state overrides; cannot move to the merged rule */
 .ka-root .ka-side-config-title{margin-bottom:8px}
-.ka-root .ka-side-config-mode{font-size:16px;letter-spacing:-.015em}
-.ka-root .ka-side-config-desc{margin-top:7px;font-size:11px;line-height:1.55}
+
+/* retained: must stay before context/state overrides; cannot move to the merged rule */
+.ka-root .ka-side-config-desc{font-size:11px}
 .ka-root .ka-side-config-title .ka-chip{font-size:10px;font-weight:550}
 /* Flat controls; focus and pressed state are the strongest visual markers. */
 .ka-root :is(.ka-btn,.ka-select-trigger,.ka-input,.ka-textarea,.ka-side-config-link){
@@ -860,7 +864,7 @@ export const CSS=`
 .ka-root :is(.ka-tab.on,.ka-seg button.on){box-shadow:inset 0 -2px 0 var(--ka-sao-trace)}
 .ka-root :is(.ka-chip,.ka-badge){font-size:11px;font-weight:550;line-height:1.35}
 .ka-root .ka-chip{padding:3px 7px}
-.ka-root .ka-metric::before{width:16px;border-color:var(--ka-quiet-hairline)}
+
 .ka-root .ka-type-card:not(.on)::before{opacity:0}
 .ka-root .ka-type-card.on::before{height:2px;width:19px;right:13px;background:var(--ka-accent)}
 /* Model catalogue: retain 5 data columns and provider grouping; improve scan path. */
@@ -977,7 +981,7 @@ export const CSS=`
 
 /* Quiet model directory: Finder-like first layer, provider intelligence on demand.
    Keep existing row metadata and thinking controls behind per-model quick details. */
-.ka-root .ka-models-quiet{gap:0}
+
 .ka-root .ka-models-quiet .ka-quiet-search-row{display:flex;align-items:center;gap:10px;min-height:42px;flex:0 0 auto}
 .ka-root .ka-models-quiet .ka-quiet-searchbox{display:flex;align-items:center;gap:10px;min-width:0;flex:1 1 auto;height:42px;padding:0 12px;border:1px solid var(--ka-quiet-hairline);border-radius:9px;background:var(--ka-surface);color:var(--ka-muted);transition:border-color .12s ease}
 .ka-root .ka-models-quiet .ka-quiet-searchbox:focus-within{border-color:var(--ka-quiet-focus)}
@@ -996,23 +1000,24 @@ export const CSS=`
 .ka-root .ka-models-quiet .ka-model-v4-action-buttons{gap:6px}
 .ka-root .ka-models-quiet .ka-quiet-refresh,.ka-root .ka-models-quiet .ka-quiet-actions{display:flex;align-items:center;justify-content:center;width:33px;min-width:33px;height:33px;padding:0;border-radius:7px}
 .ka-root .ka-models-quiet .ka-model-export-menu{top:calc(100% + 5px);min-width:200px}
-.ka-root .ka-models-quiet .ka-model-v4-catalog{padding:1px 15px 11px;border-top:0;border-radius:0 0 11px 11px;margin-top:0;background:var(--ka-surface);box-shadow:none}
+
 .ka-root .ka-models-quiet .ka-model-v4-catalog::after{display:none}
-.ka-root .ka-models-quiet .ka-model-provider-group{margin-bottom:4px}
-.ka-root .ka-models-quiet .ka-model-provider-head{padding:15px 0 9px;margin:0;gap:8px;border-bottom:1px solid var(--ka-quiet-hairline)}
+
+
 .ka-root .ka-models-quiet .ka-model-provider-head::before{display:none}
 .ka-root .ka-models-quiet .ka-model-provider-nav{font-size:13px;font-weight:700;padding:3px 0}
 .ka-root .ka-models-quiet .ka-model-provider-count{font-size:11px;color:var(--ka-muted)}
 .ka-root .ka-models-quiet .ka-model-v4-table{width:100%;min-width:0}
 .ka-root .ka-models-quiet .ka-model-v4-column-head{display:none}
-.ka-root .ka-models-quiet .ka-model-v4-row{display:grid;grid-template-columns:minmax(0,1fr);gap:0;min-height:53px;padding:0 4px;border-bottom:1px solid var(--ka-quiet-hairline);box-shadow:none;background:transparent}
+/* retained: must stay before context/state overrides; cannot move to the merged rule */
+.ka-root .ka-models-quiet .ka-model-v4-row{grid-template-columns:minmax(0,1fr);gap:0}
 .ka-root .ka-models-quiet .ka-model-v4-row:hover{background:var(--ka-quiet-hover)}
 .ka-root .ka-models-quiet .ka-model-v4-row.ka-model-selected{background:var(--ka-quiet-selection);box-shadow:inset 2px 0 0 var(--ka-sao-trace)}
-.ka-root .ka-models-quiet .ka-model-v4-row:last-child{border-bottom:0}
-.ka-root .ka-models-quiet .ka-model-v4-name{display:flex;align-items:center;min-height:53px;gap:6px;max-width:100%}
+
+
 .ka-root .ka-models-quiet:not(.ka-models-selecting) .ka-model-select{display:none}
 .ka-root .ka-models-quiet .ka-model-name-wrap{min-width:0;flex:1 1 auto}
-.ka-root .ka-models-quiet .ka-model-v4-link{font-size:13px;font-weight:600;line-height:1.4;white-space:normal;overflow-wrap:anywhere}
+
 .ka-root .ka-models-quiet .ka-model-origin-name{max-width:160px;font-size:10px}
 .ka-root .ka-models-quiet .ka-model-quick-toggle,.ka-root .ka-models-quiet .ka-model-quick-open{flex:0 0 31px;width:31px;height:31px;display:flex;justify-content:center;align-items:center;border:0;border-radius:7px;background:transparent;color:var(--ka-muted);cursor:pointer}
 .ka-root .ka-models-quiet .ka-model-quick-toggle{opacity:.45}
@@ -1028,17 +1033,11 @@ export const CSS=`
 
 
 /* 0.5.0 Quiet Line r7 — two-pane model management; no backend contract changes. */
-.ka-root .ka-models-quiet .ka-model-workspace{
-  --ka-model-group-gap:11px;
-  display:grid;grid-template-columns:minmax(0,1fr) minmax(330px,35%);gap:var(--ka-model-group-gap);
-  flex:1 1 auto;min-height:0;margin-top:14px;align-items:stretch;
-}
-.ka-root .ka-models-quiet .ka-model-directory{
-  display:flex;flex-direction:column;min-width:0;min-height:0;
-}
+
+
 .ka-root .ka-models-quiet .ka-model-v4-meta-actions{margin-top:0}
-.ka-root .ka-models-quiet .ka-model-v4-catalog{flex:1 1 auto;min-height:0}
-.ka-root .ka-models-quiet .ka-model-provider-head{padding:12px 1px 7px}
+
+
 .ka-root .ka-models-quiet .ka-model-v4-table{width:100%;min-width:0}
 .ka-root .ka-models-quiet .ka-model-compact-labels,
 .ka-root .ka-models-quiet .ka-model-v4-row{
@@ -1049,21 +1048,17 @@ export const CSS=`
   padding:6px 8px 7px;border-bottom:1px solid var(--ka-quiet-hairline);
   color:var(--ka-muted);font-size:10px;font-weight:550;
 }
-.ka-root .ka-models-quiet .ka-model-v4-row{
-  padding:0 8px;min-height:53px;cursor:pointer;touch-action:pan-y;
-}
-.ka-root .ka-models-quiet .ka-model-v4-row.ka-model-active{
-  background:var(--ka-quiet-selection);box-shadow:inset 2px 0 0 var(--ka-accent);
-}
+
+
 .ka-root .ka-models-quiet .ka-model-v4-row.ka-model-dragging{
   cursor:grabbing;opacity:.63;touch-action:none;
 }
-.ka-root .ka-models-quiet .ka-model-v4-name{display:flex;min-width:0;gap:7px}
+
 .ka-root .ka-models-quiet .ka-model-select{display:block;opacity:1;flex:0 0 15px;width:15px;height:15px;margin:0 2px 0 0}
 .ka-root .ka-models-quiet:not(.ka-models-selecting) .ka-model-select{display:block}
-.ka-root .ka-models-quiet .ka-model-v4-link{font-weight:620;font-size:12px;overflow-wrap:anywhere;text-align:left}
+
 .ka-root .ka-models-quiet .ka-model-origin-name{display:block;max-width:165px}
-.ka-root .ka-models-quiet .ka-model-v4-limits{display:block;min-width:0;color:var(--ka-muted);font-size:11px;line-height:1.5}
+
 .ka-root .ka-models-quiet .ka-model-v4-row:not(.ka-model-expanded)>.ka-model-v4-limits{display:block}
 .ka-root .ka-models-quiet .ka-model-v4-row:not(.ka-model-expanded)>.ka-model-v4-thinking.ka-model-thinking-segment{
   display:flex;
@@ -1073,11 +1068,7 @@ export const CSS=`
   padding:2px;border:1px solid var(--ka-quiet-hairline);border-radius:8px;
   background:var(--ka-hover);overflow:hidden;
 }
-.ka-root .ka-models-quiet .ka-thinking-choice{
-  display:inline-flex;align-items:center;justify-content:center;flex:1 1 0;min-width:0;
-  height:29px;padding:3px 4px;border:0;border-radius:6px;background:transparent;
-  color:var(--ka-muted);font-size:10px;line-height:1.2;cursor:pointer;
-}
+
 .ka-root .ka-models-quiet .ka-thinking-choice.on{
   color:var(--ka-text);background:var(--ka-surface);
   box-shadow:0 1px 3px color-mix(in srgb,var(--ka-text) 9%,transparent);font-weight:650;
@@ -1106,7 +1097,7 @@ export const CSS=`
   width:100%;max-width:none;height:100%;min-height:0;
   box-shadow:none;border:0;background:transparent;
 }
-.ka-root .ka-models-quiet .ka-cap-inline .ka-cap-drawer-head{padding:15px 15px 11px;gap:8px}
+
 .ka-root .ka-models-quiet .ka-cap-inline .ka-cap-drawer-head::before{display:none}
 .ka-root .ka-models-quiet .ka-cap-inline .ka-cap-drawer-headline h2{
   min-width:0;font-size:14px;line-height:1.45;font-weight:700;overflow-wrap:anywhere;
@@ -1114,10 +1105,10 @@ export const CSS=`
 .ka-root .ka-models-quiet .ka-cap-inline .ka-cap-identity{min-width:0}
 .ka-root .ka-models-quiet .ka-cap-inline .ka-cap-actions{width:100%;justify-content:flex-start;gap:6px;flex-wrap:wrap}
 .ka-root .ka-models-quiet .ka-cap-inline .ka-cap-actions .ka-btn{min-height:30px;padding:5px 8px;font-size:11px}
-.ka-root .ka-models-quiet .ka-cap-inline .ka-cap-drawer-content{min-height:0;padding:14px 15px 20px;overflow-y:auto}
-.ka-root .ka-models-quiet .ka-cap-inline .ka-cap-v4-overview-grid{grid-template-columns:1fr;gap:0}
-.ka-root .ka-models-quiet .ka-cap-inline .ka-cap-v4-stat{grid-template-columns:minmax(90px,1fr) minmax(0,1fr);gap:10px}
-.ka-root .ka-models-quiet .ka-cap-inline .ka-cap-v4-stat strong{text-align:right}
+
+
+
+
 .ka-root .ka-models-quiet .ka-model-detail-empty{
   display:flex;align-items:center;justify-content:center;flex:1;
   color:var(--ka-muted);padding:24px;text-align:center;font-size:12px;
@@ -1146,25 +1137,14 @@ export const CSS=`
 .ka-root .ka-models-quiet .ka-model-v4-meta-actions{
   border-radius:11px;margin-bottom:10px;
 }
-.ka-root .ka-models-quiet .ka-model-v4-catalog{
-  padding:0;margin:0;border:0;border-radius:0;
-  background:transparent;box-shadow:none;scrollbar-gutter:stable;scrollbar-width:thin;
-}
-.ka-root .ka-models-quiet .ka-model-provider-group{
-  padding:0 12px 3px;margin:0 0 var(--ka-model-group-gap,11px);border:1px solid var(--ka-quiet-hairline);
-  border-radius:11px;background:var(--ka-surface);overflow:hidden;
-}
-.ka-root .ka-models-quiet .ka-model-provider-group:last-child{margin-bottom:0}
-.ka-root .ka-models-quiet .ka-model-provider-head{
-  margin:0 -12px;padding:12px 15px 10px;border-bottom:1px solid var(--ka-quiet-hairline);
-  background:color-mix(in srgb,var(--ka-surface-2) 76%,var(--ka-surface));
-}
+
+
+
+
 .ka-root .ka-models-quiet .ka-model-compact-labels{
   padding:8px 5px 7px;
 }
-.ka-root .ka-models-quiet .ka-model-v4-row{
-  padding:0 5px;
-}
+
 .ka-root .ka-models-quiet .ka-model-provider-head::before{display:none}
 @media(forced-colors:active){
   .ka-root .ka-models-quiet .ka-model-v4-row.ka-model-active{outline:1px solid Highlight;outline-offset:-1px}
@@ -1174,16 +1154,10 @@ export const CSS=`
 
 
 /* Keep model column headings aligned with the directory rows. */
-.ka-root .ka-models-quiet .ka-model-workspace{margin-top:12px}
-.ka-root .ka-models-quiet .ka-model-provider-head{
-  display:grid;grid-template-columns:minmax(0,1.25fr) minmax(88px,.75fr) minmax(125px,.8fr);
-  column-gap:9px;align-items:center;
-  background:var(--ka-surface);padding:12px 17px 10px;
-  margin:0 -12px;border-bottom:1px solid var(--ka-quiet-hairline);
-}
-.ka-root .ka-models-quiet .ka-model-provider-title{
-  display:flex;align-items:center;gap:7px;min-width:0;
-}
+
+/* retained: must stay before context/state overrides; cannot move to the merged rule */
+.ka-root .ka-models-quiet .ka-model-provider-head{grid-template-columns:minmax(0,1.25fr) minmax(88px,.75fr) minmax(125px,.8fr);column-gap:9px}
+
 .ka-root .ka-models-quiet .ka-model-provider-title .ka-model-provider-nav{
   min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
 }
@@ -1203,6 +1177,8 @@ export const CSS=`
 /* Quiet Line r9: visible disclosure state, no embedded-panel close X, and
    no decorative active-model rail. Keep model-row selection tint. */
 .ka-root .ka-models-quiet .ka-quiet-export{display:inline-flex;align-items:center;justify-content:center;gap:5px}
+/* Shrinkable grid item in .ka-model-actions; button layout comes from .ka-quiet-export. */
+.ka-root .ka-models-quiet .ka-quiet-export-wrap{min-width:0}
 .ka-root .ka-models-quiet .ka-quiet-export-chevron{
   display:inline-block;line-height:1;transform:rotate(0deg);
   transform-origin:center;transition:transform .16s ease;
@@ -1211,7 +1187,7 @@ export const CSS=`
 .ka-root .ka-models-quiet .ka-model-v4-row.ka-model-selected,
 .ka-root .ka-models-quiet .ka-model-v4-row.ka-model-active{box-shadow:none}
 /* Move only the supplier identity left; keep the shared grid tracks aligned. */
-.ka-root .ka-models-quiet .ka-model-provider-title{position:relative;left:-9px}
+
 .ka-root .ka-models-quiet .ka-model-provider-colhead:last-child{padding-left:0;text-align:center;justify-self:stretch}
 @media(prefers-reduced-motion:reduce){
   .ka-root .ka-models-quiet .ka-quiet-export-chevron{transition:none}
@@ -1250,8 +1226,8 @@ export const CSS=`
 .ka-root .ka-cap-inline .ka-cap-drawer-head{
   border-bottom-color:var(--ka-sao-frame-rule);
 }
-.ka-root .ka-modal-foot{border-top-color:var(--ka-sao-frame-rule)}
-.ka-root .ka-models-quiet .ka-model-v4-row{border-bottom-color:var(--ka-sao-frame-rule)}
+
+
 .ka-root :is(.ka-type-card.on,.ka-record-card.clickable:hover){
   border-color:var(--ka-sao-trace);
 }
@@ -1294,7 +1270,7 @@ export const CSS=`
 /* Quiet Line r19: drag affordance and a real moving row, not opacity-only DnD.
    All motion stays in the provider card and uses Crew theme variables. */
 .ka-root .ka-models-quiet .ka-model-v4-table{position:relative}
-.ka-root .ka-models-quiet .ka-model-v4-row{position:relative}
+
 .ka-root .ka-models-quiet .ka-model-drag-grip{
   display:inline-flex;align-items:center;justify-content:center;flex:0 0 10px;
   width:10px;color:var(--ka-muted);opacity:.48;pointer-events:none;
@@ -1334,9 +1310,7 @@ export const CSS=`
 }
 
 /* Dashboard views inherit the Crew palette and adapt to the embedded pane. */
-.ka-root .ka-account-page .ka-account-status{
-  border:0;background:transparent;padding:3px 0 0;
-}
+
 
 
 
@@ -1351,12 +1325,12 @@ export const CSS=`
 
 }
 
-.ka-root .ka-models-quiet{container-type:inline-size;container-name:model-directory}
+
 .ka-root .ka-models-quiet .ka-model-topbar .ka-quiet-searchbox{grid-area:search;min-width:0;height:44px}
 .ka-quiet-searchbox svg{flex:0 0 17px}
 .ka-model-actions{grid-area:controls;min-width:0}
 .ka-root .ka-models-quiet .ka-model-actions :is(.ka-btn,.ka-select-trigger){width:100%;min-width:0;height:44px;min-height:44px;border-radius:9px;font-size:12px;font-weight:550;line-height:1.35}
-.ka-root .ka-models-quiet .ka-model-actions .ka-select-trigger{display:grid;grid-template-columns:minmax(0,1fr) 14px;gap:7px;text-align:start;padding:0 12px 0 10px}
+
 .ka-root .ka-models-quiet .ka-model-actions .ka-select-arrow{position:static;transform:none;justify-self:end}
 .ka-model-actions .ka-select-arrow svg{transform:rotate(90deg)}
 .ka-model-actions .ka-select-trigger[aria-expanded="true"] .ka-select-arrow svg{transform:rotate(270deg)}
@@ -1374,12 +1348,21 @@ export const CSS=`
 .ka-task-backend .ka-muted{font-size:11px;line-height:1.4}
 .ka-task-backend-actions{justify-content:flex-end}
  .ka-task-dashboard-grid{
-  display:grid;flex:1 1 0;min-height:0;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);
+  display:grid;flex:1 1 auto;min-height:220px;grid-template-columns:minmax(0,1fr) minmax(0,1fr);
   grid-template-areas:"schedules models";
   grid-template-rows:minmax(0,1fr);gap:14px;align-items:stretch;
 }
 .ka-task-schedules{grid-area:schedules;min-height:0;overflow:hidden}
 .ka-task-models{grid-area:models;min-width:0;min-height:0;overflow:hidden}
+.ka-task-scope{flex:none;min-width:0}
+.ka-task-scope>.ka-panel-head{align-items:baseline}
+.ka-task-scope>.ka-panel-head p{font-size:11px;color:var(--ka-muted)}
+.ka-task-scope-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-rows:1fr;gap:14px}
+.ka-task-scope-card{padding:12px 14px;display:flex;flex-direction:column;gap:6px;min-width:0;min-height:66px}
+.ka-task-scope-card-head{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}
+.ka-task-scope-name{font-size:13px;font-weight:650;overflow-wrap:anywhere;min-width:0}
+.ka-task-scope-card .ka-chip{flex:none;white-space:nowrap}
+.ka-task-scope-card .ka-task-console-helper{margin-top:0}
 .ka-select-up .ka-select-menu{top:auto;bottom:calc(100% + 4px);box-shadow:0 -3px 12px color-mix(in srgb,var(--ka-border) 35%,transparent)}
 .ka-select-up .ka-select-arrow svg{transform:rotate(0)}
 .ka-select-up .ka-select-trigger[aria-expanded="true"] .ka-select-arrow svg{transform:rotate(-90deg)}
@@ -1418,8 +1401,9 @@ export const CSS=`
     grid-template-areas:"schedules" "models";
   }
   .ka-task-dashboard .ka-task-schedules.fill{height:auto;max-height:55vh}
+  .ka-task-scope-grid{grid-template-columns:minmax(0,1fr);grid-auto-rows:auto}
 }
-@media(max-height:540px){
+@media(max-height:680px){
   .ka-task-dashboard .ka-task-console-scroll{overflow-y:auto}
   .ka-task-dashboard-grid{flex:1 0 500px}
 }
@@ -1503,6 +1487,7 @@ export const CSS=`
   gap:9px;min-height:42px;padding:6px 10px;
   border-radius:10px;font-size:13px;line-height:1.35;
 }
+/* retained: must stay before context/state overrides; cannot move to the merged rule */
 .ka-root .ka-side-navwrap .ka-navbtn .ka-ic{
   width:24px;height:24px;flex:0 0 24px;
   border:1px solid var(--ka-nav-icon-border);border-radius:50%;
@@ -1512,16 +1497,10 @@ export const CSS=`
 .ka-root .ka-side-navwrap .ka-navbtn .ka-ic svg{
   width:15px;height:15px;flex:0 0 15px;
 }
-.ka-root .ka-side-navwrap .ka-navbtn.on{
-  border-color:color-mix(in srgb,var(--ka-accent) 22%,var(--ka-border-soft));
-  background:color-mix(in srgb,var(--ka-accent) 9%,var(--ka-surface));
-  box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--ka-accent) 5%,transparent);
-}
-.ka-root .ka-side-navwrap .ka-navbtn.on:before{height:22px;width:2px;left:0;border-radius:3px}
-.ka-root .ka-side-navwrap .ka-navbtn.on .ka-ic{
-  color:var(--ka-accent);background:var(--ka-nav-icon-base);
-  border-color:color-mix(in srgb,var(--ka-accent) 23%,var(--ka-nav-icon-border));
-}
+
+
+
+
 .ka-root[data-ka-scheme="dark"] .ka-side-navwrap .ka-navbtn .ka-ic{
   color:color-mix(in srgb,var(--ka-text) 90%,var(--ka-nav-icon-base));
 }
@@ -1678,6 +1657,9 @@ export const CSS=`
 .ka-record-page .ka-request-table :is(th,td):nth-child(6),.ka-record-page .ka-request-table :is(th,td):nth-child(7){padding-left:10px;padding-right:10px;text-align:center}
 .ka-record-page .ka-request-table td.ka-request-metric-cell{vertical-align:middle}
 .ka-request-metrics{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);width:100%;justify-content:center;align-items:baseline;column-gap:6px;row-gap:3px;font-variant-numeric:tabular-nums}
+/* Request table hooks: cell content inherits the .ka-request-table td rules above. */
+.ka-request-form{min-width:0}
+.ka-request-latency{min-width:0}
 .ka-request-metrics>div{display:contents}
 .ka-request-metrics>div>span{font-size:11px;white-space:normal;overflow-wrap:anywhere;text-align:left;line-height:17px}
 .ka-request-metrics b{font-weight:650;text-align:right;white-space:nowrap;line-height:17px}
@@ -1732,6 +1714,8 @@ export const CSS=`
 .ka-root .ka-account-page>.ka-account-status.fill{flex:1 1 0;height:auto;min-height:0;overflow:hidden}
 .ka-root .ka-account-status.fill>.ka-panel-body{display:flex;flex-direction:column;min-height:0;min-width:0;overflow:hidden}
 .ka-account-workspace{--ka-account-secondary:#9db5c5;display:grid;grid-template-columns:clamp(170px,28%,290px) minmax(0,1fr);grid-template-rows:minmax(0,1fr);gap:0;flex:1 1 0;min-height:0;min-width:0;border:1px solid var(--ka-border);border-radius:10px;background:var(--ka-surface);overflow:hidden}
+/* Dark companion for the light #9db5c5 secondary series, derived from dark tokens. */
+.ka-root[data-ka-scheme="dark"] .ka-account-workspace{--ka-account-secondary:color-mix(in srgb,var(--ka-accent) 55%,var(--ka-muted))}
 .ka-account-sidebar,.ka-account-detail{display:flex;flex-direction:column;min-height:0;min-width:0;padding:16px;overflow:hidden}
 .ka-account-sidebar{border-inline-end:1px solid var(--ka-border-soft)}
 .ka-account-sidebar-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex:none;min-width:0;min-height:36px;padding-bottom:10px;border-bottom:1px solid var(--ka-border-soft)}
@@ -1758,6 +1742,8 @@ export const CSS=`
 .ka-account-component{display:flex;justify-content:space-between;align-items:baseline;gap:12px;min-width:0;font-size:12px;padding:9px 4px;border-bottom:1px solid var(--ka-border-soft);overflow-wrap:anywhere}.ka-account-component span{display:flex;align-items:center;gap:6px;color:var(--ka-muted);min-width:0}.ka-account-component b{text-align:end;min-width:0;max-width:70%;font-variant-numeric:tabular-nums}.ka-account-component i{width:8px;height:8px;border-radius:50%;flex:none}
 .ka-account-quota-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;min-width:0}.ka-account-quota-grid>.ka-account-fact{grid-template-columns:minmax(0,1fr);gap:10px;align-content:start;padding:12px;border:1px solid var(--ka-border);border-radius:10px}.ka-account-quota-grid .ka-account-ring{width:min(100%,124px)}.ka-account-quota-groups{display:grid;gap:16px}.ka-account-quota-group{min-width:0}.ka-account-quota-group+.ka-account-quota-group{border-top:1px solid var(--ka-rule);padding-top:12px}.ka-account-quota-group h4{margin:0 0 10px;font-size:13px;color:var(--ka-muted)}
 .ka-account-local{margin-top:20px;padding-top:16px;border-top:1px solid var(--ka-border-soft)}.ka-account-local-usage{margin-top:clamp(16px,2.5cqi,24px);padding-top:12px}.ka-account-local h4{margin:0 0 10px;font-size:13px}.ka-account-local p{font-size:11px;line-height:1.55;margin:8px 0 0;overflow-wrap:anywhere}
+/* Local-usage timestamp range: align digits within the inherited caption style. */
+.ka-account-local-range{font-variant-numeric:tabular-nums}
 .ka-account-usage-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}.ka-account-usage-grid>div{min-width:0;padding:9px 11px;background:var(--ka-surface-2);border-radius:8px;overflow-wrap:anywhere}.ka-account-usage-grid span,.ka-account-usage-grid b{display:block}.ka-account-usage-grid span{font-size:11px;color:var(--ka-muted)}.ka-account-usage-grid b{font-size:15px;margin-top:4px;font-variant-numeric:tabular-nums}
 .ka-account-report-money{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr));gap:9px;margin-bottom:8px}.ka-account-report-money>div{display:grid;gap:5px;text-align:center;background:var(--ka-surface-2);border-radius:8px;padding:12px;min-width:0;overflow-wrap:anywhere}.ka-account-report-money span{font-size:11px;color:var(--ka-muted)}.ka-account-report-money b{font-size:22px;font-variant-numeric:tabular-nums}
 .ka-account-detail .ka-account-foot{display:flex;justify-content:space-between;gap:10px;border-top:1px solid var(--ka-border-soft);flex:none;padding-top:11px;margin-top:10px;color:var(--ka-muted);font-size:11px;overflow-wrap:anywhere}
@@ -1768,7 +1754,7 @@ export const CSS=`
 @media(max-height:650px){.ka-account-sidebar,.ka-account-detail{padding:10px}.ka-account-detail-content{padding-block:8px}.ka-account-ring{width:min(100%,116px)}.ka-account-local-usage{margin-top:12px;padding-top:10px}.ka-account-component{padding-block:6px}.ka-account-usage-grid>div{padding:7px 9px}}
 
 /* Native, event-bound loading feedback. Only active work animates; no JS frame loops. */
-.ka-root .ka-main{position:relative}
+
 .ka-root .ka-top-loading{position:absolute;z-index:12;top:0;inset-inline:0;height:2px;overflow:hidden;pointer-events:none;opacity:0;animation:ka-reveal .12s .18s forwards}
 .ka-root .ka-top-loading>i{display:block;width:32%;height:100%;background:var(--ka-accent);border-radius:2px;transform:translateX(-110%);animation:ka-travel 1.25s .18s ease-in-out infinite}
 .ka-root .ka-spinner{display:inline-block;width:13px;height:13px;flex:0 0 13px;border:2px solid color-mix(in srgb,currentColor 23%,transparent);border-inline-start-color:currentColor;border-radius:50%;animation:ka-spin .8s linear infinite;vertical-align:middle;margin-inline-end:5px}

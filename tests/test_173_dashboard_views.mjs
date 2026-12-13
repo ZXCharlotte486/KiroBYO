@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict'
+import {readAllUi} from './_ui_sources.mjs'
 import {readFileSync} from 'node:fs'
 import test from 'node:test'
 
-const ui=readFileSync(new URL('../ui/index.mjs',import.meta.url),'utf8')
+const ui=readAllUi()
 const css=readFileSync(new URL('../ui/styles.mjs',import.meta.url),'utf8')
-const tasks=ui.slice(ui.indexOf('function TasksPage('),ui.indexOf('function RecordsPage('))
+const tasks=readFileSync(new URL('../ui/tasks_page.mjs',import.meta.url),'utf8')+readFileSync(new URL('../ui/records_page.mjs',import.meta.url),'utf8')
 const settings=ui.slice(ui.indexOf('function SettingsPage('))
 const toolbar=ui.slice(ui.indexOf("className:'ka-quiet-search-row ka-model-topbar'"),ui.indexOf("className:'ka-model-workspace'"))
 
@@ -81,6 +82,7 @@ test('execution scope, ordering and completion rely on recorded evidence',async(
 
 test('task schedules scroll independently without a duplicate sources footer',()=>{
   assert.match(css,/\.ka-task-dashboard \.ka-task-console-scroll\{[^}]*overflow:hidden/)
-  assert.match(css,/\.ka-task-dashboard-grid\{[^}]*flex:1 1 0;min-height:0;/)
+  const workflow=readFileSync(new URL('../ui/workspace.mjs',import.meta.url),'utf8')
+  assert.match(workflow,/\.ka-task-dashboard-grid\{[^}]*flex:1 1 0;min-height:0/)
   assert.match(css,/\.ka-task-dashboard \.ka-task-schedules\.fill>\.ka-panel-body\{[^}]*overflow-y:auto;[^}]*overscroll-behavior-y:contain/)
 })

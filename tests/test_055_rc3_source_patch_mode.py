@@ -2,6 +2,7 @@
 import ast
 import json
 from pathlib import Path
+from tests._ui_sources import read_all_ui
 from backend.engine_panel import source_patch_snapshot
 from kiro_byo.host import crew_current_patch as patch
 from kiro_byo.host import backend_patch as active_patch
@@ -10,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def test_source_patch_ui_is_only_primary_path():
-    ui = (ROOT/'ui/index.mjs').read_text()
+    ui = read_all_ui()
     routes = (ROOT/'backend/routes.py').read_text()
     assert "api('/integration/install'" in ui
     assert "api('/engine-panel/install'" not in ui

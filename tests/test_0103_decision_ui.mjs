@@ -1,11 +1,13 @@
 import test from 'node:test'
+import {readAllUi} from './_ui_sources.mjs'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
-const src=readFileSync(new URL('../ui/index.mjs',import.meta.url),'utf8')
+const src=readAllUi()
+const tasks=readFileSync(new URL('../ui/tasks_page.mjs',import.meta.url),'utf8')
 const css=readFileSync(new URL('../ui/styles.mjs',import.meta.url),'utf8')
 const workspace=readFileSync(new URL('../ui/workspace.mjs',import.meta.url),'utf8')
 test('single pinned-model picker with native background styling and no extra controls',()=>{
- const section=src.slice(src.indexOf("className:'ka-task-model-section ka-task-decision'"),src.indexOf("function VideoJobRecords("))
+ const section=tasks.slice(tasks.indexOf("className:'ka-task-model-section ka-task-decision'"),tasks.indexOf('return {'))
  assert.equal((section.match(/h\(KSelect/g)||[]).length,1)
  assert.ok(section.includes('ka-task-background-fields')&&section.includes("side:'bottom-only'"))
  assert.ok(!section.includes('formDecision.mode')&&!section.includes('task_decision.auto'))

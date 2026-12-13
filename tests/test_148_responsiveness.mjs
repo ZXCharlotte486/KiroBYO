@@ -1,8 +1,9 @@
 import test from 'node:test'
+import {readAllUi} from './_ui_sources.mjs'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {fileURLToPath} from 'node:url'
-const src=readFileSync(fileURLToPath(new URL('../ui/index.mjs',import.meta.url)),'utf8')
+const src=readAllUi()
 
 test('cold status preview and full status start in the same tick',()=>{
   const boot=src.slice(src.indexOf('let mounted=true\n    // Start both'),src.indexOf('return()=>{mounted=false;localeCoordinatorRef.current?.cancel()}'))
@@ -35,5 +36,5 @@ test('Records builds only the selected tab and displays a truthful loading notic
   assert.ok(!records.includes('const all=()=>'))
   assert.ok(records.includes("tab==='work'?workview():requests()"))
   assert.ok(src.includes("if(tab==='overview')body=h(OverviewPage"))
-  assert.ok(records.includes("loading?h('div',{className:'ka-note'"))
+  assert.ok(records.includes("loading&&!error?h('div',{className:'ka-note',role:'status'"))
 })

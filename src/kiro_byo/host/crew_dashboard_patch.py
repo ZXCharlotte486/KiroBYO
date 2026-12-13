@@ -1,4 +1,8 @@
-"""Dashboard integration for KiroCrew 0.10's shared model catalogue.
+"""Dashboard integration for KiroCrew's shared model catalogue.
+
+Supported host versions are recorded as ``verified_versions`` in
+``integration/kiro_crew/current/compatibility.json``; do not treat a version
+string in this file as a support policy.
 
 KiroCrew deliberately gives every model picker one React-Query catalogue.  The
 Kiro BYO integration must therefore never vary ``/api/models`` by page or force
@@ -24,6 +28,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+from functools import lru_cache
 from pathlib import Path
 
 TYPE_PREFIX = "kiro-byo-type:"
@@ -48,6 +53,103 @@ class DashboardAssetPatch:
     original: str
     patched: str
     changed: bool
+
+
+# --- Host UI localization --------------------------------------------------
+# Small shared resolver for the few strings this host layer owns. It is
+# deliberately independent of the full i18n catalogue so importing or installing
+# the dashboard patch can never fail because a locale resource or key is
+# missing. Locale is the persisted BYO UI preference written by the Crew
+# settings surface; ``app_home()`` keeps the lookup inside the app-data
+# directory selected by the installer (including ``use_app_home`` contexts).
+# When no usable preference exists the UI falls back to English.
+_HOST_TEXT_FALLBACKS: dict[str, tuple[str, str]] = {
+    "host.provider_group": ("Providers", "提供方"),
+    "host.provider_heading": ("Models by provider", "「具体模型·按提供方选择」"),
+    "host.mode_group_auto": (
+        "Mode · default {name}, switchable",
+        "形态 · 默认 {name}，可手动切换",
+    ),
+    "host.mode_group_manual": ("Mode · switchable", "形态 · 可手动切换"),
+}
+
+
+def _configured_ui_locale() -> str:
+    """Return the normalized persisted UI locale, or ``auto`` when unknown."""
+    try:
+        import json
+
+        from ..i18n import normalize_ui_language
+        from ..paths import app_home
+
+        raw = json.loads(
+            (app_home() / "config" / "providers.json").read_text(encoding="utf-8-sig")
+        )
+        preferences = raw.get("preferences") if isinstance(raw, dict) else None
+        value = preferences.get("ui_language") if isinstance(preferences, dict) else None
+        return normalize_ui_language(value)
+    except Exception:  # missing file, unsupported locale, malformed JSON
+        return "auto"
+
+
+@lru_cache(maxsize=8)
+def _locale_strings(locale: str) -> dict[str, str]:
+    """Load one locale table; malformed/missing resources degrade to ``{}``."""
+    try:
+        import json
+
+        path = Path(__file__).resolve().parents[1] / "locales" / f"{locale}.json"
+        raw = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError, TypeError, RecursionError):
+        return {}
+    if not isinstance(raw, dict):
+        return {}
+    return {
+        key: value
+        for key, value in raw.items()
+        if isinstance(key, str) and isinstance(value, str)
+    }
+
+
+def _css_string(value: str) -> str:
+    """Return *value* as a double-quoted CSS/JS string literal."""
+    import json
+
+    # ``\/`` is a valid CSS escape and keeps ``</style>`` from closing the
+    # surrounding element even if a locale resource is malformed.
+    return json.dumps(value, ensure_ascii=False).replace("</", "<\\/")
+
+
+def host_text(key: str, **values: object) -> str:
+    """Resolve one host string: locale JSON -> English -> legacy Chinese.
+
+    Placeholders such as ``{name}`` are replaced literally so stray braces in a
+    translation can never raise. Unknown keys degrade to their own name rather
+    than failing an installation.
+    """
+    english, legacy = _HOST_TEXT_FALLBACKS.get(key, (key, key))
+    locale = _configured_ui_locale()
+    template = ""
+    if locale and locale != "auto":
+        template = _locale_strings(locale).get(key, "")
+    if not template:
+        template = english or legacy
+    if not template:
+        template = legacy
+    for name, value in values.items():
+        template = template.replace("{" + name + "}", str(value))
+    return template
+
+
+def localize_host_css(style: str) -> str:
+    """Localize the fixed CSS ``content`` captions owned by this host layer."""
+    for key in ("host.provider_heading", "host.provider_group"):
+        legacy = _HOST_TEXT_FALLBACKS[key][1]
+        style = style.replace(
+            f'content: "{legacy}";',
+            f"content: {_css_string(host_text(key))};",
+        )
+    return style
 
 
 # --- Legacy minified-JS patch helpers -------------------------------------
@@ -274,9 +376,9 @@ def type_label_map() -> dict[str, dict[str, str]]:
         default_policy = next((row for row in pack.policies if row.id == default_policy_id), None)
         if default_policy is not None:
             _, default_name = _type_names(default_policy.display_name, default_policy.id)
-            group_label = f"形态 · 默认 {default_name}，可手动切换"
+            group_label = host_text("host.mode_group_auto", name=default_name)
         else:  # parser normally prevents this; cosmetic fallback remains safe.
-            group_label = "形态 · 可手动切换"
+            group_label = host_text("host.mode_group_manual")
         if default_policy is not None:
             labels[type_selection_id(pack.id, "auto")] = {"full": f"{mode}{LABEL_SEPARATOR}{default_name}", "type": default_name, "group": group_label}
         for policy in pack.policies:
@@ -313,7 +415,7 @@ def guard_block(labels: dict[str, dict[str, str]] | None = None) -> str:
     """The complete BYO-owned chat-only Type picker presentation block."""
     if labels is None:
         labels = type_label_map()
-    return _GUARD_STYLE + _label_script(labels) + f"  {GUARD_END}\n"
+    return localize_host_css(_GUARD_STYLE) + _label_script(labels) + f"  {GUARD_END}\n"
 
 
 

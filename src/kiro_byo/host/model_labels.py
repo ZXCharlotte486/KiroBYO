@@ -1,9 +1,12 @@
-"""Display-only model name bridge for source-compatible KiroCrew 0.11 RC dashboards.
+"""Display-only model name bridge for source-compatible KiroCrew dashboards.
 
-Uses Crew 0.11's model row, composer chip, SettingsSelect and SettingsMultiSelect
+Supported host versions are recorded as ``verified_versions`` in
+``integration/kiro_crew/current/compatibility.json``; do not treat a version
+string in this file as a support policy.
+Uses Crew's model row, composer chip, SettingsSelect and SettingsMultiSelect
 DOM seams. Only BYO-owned chat dropdowns hide native Auto/Jev options;
 settings keep their native Auto default. Display-only labels never change
-model wire IDs or dropdown click handlers. The separate RC1 effort readout
+model wire IDs or dropdown click handlers. The separate effort readout
 adapter edits only a recognizable native editor expression; the installer
 backs up and verifies that asset in the same transaction.
 """
@@ -13,7 +16,13 @@ import json
 import re
 from pathlib import Path
 
-from .crew_dashboard_patch import DashboardAssetPatch, DashboardPatchError, type_label_map
+from .crew_dashboard_patch import (
+    DashboardAssetPatch,
+    DashboardPatchError,
+    host_text,
+    localize_host_css,
+    type_label_map,
+)
 from .ui_timing import script as _client_latency_script
 from . import crew_model_ui_contract as model_ui
 
@@ -37,7 +46,7 @@ def display_labels() -> dict[str, dict[str, str]]:
             continue
         compact = short[:-5].strip() if short.lower().endswith(' type') else short
         result[wire] = {'short': short, 'full': f'{mode_name} · {compact}',
-                        'group': str(names.get('group') or '形态 · 可手动切换')}
+                        'group': str(names.get('group') or host_text('host.mode_group_manual'))}
     return result
 
 
@@ -83,7 +92,7 @@ def _script(labels: dict[str, dict[str, str]], *, timing_asset: Path | None = No
 def block(labels: dict[str, dict[str, str]] | None = None, *, timing_asset: Path | None = None) -> str:
     return ('  ' + START + '\n' +
             _script(display_labels() if labels is None else labels, timing_asset=timing_asset) +
-            '''  <style id="kiro-byo-crew11-picker-groups">
+            localize_host_css('''  <style id="kiro-byo-crew11-picker-groups">
     .kiro-byo-provider-group {
       display: flex; align-items: center; gap: 8px;
       flex: 0 0 auto; box-sizing: border-box; width: 100%; padding: 8px 16px;
@@ -123,7 +132,7 @@ def block(labels: dict[str, dict[str, str]] | None = None, *, timing_asset: Path
     /* Two section titles deliberately share the same typography and x origin.
        The first provider header gets the same inset as the Type title anchor. */
     .kiro-byo-provider-group[data-kiro-byo-provider-first="1"]::before {
-      content: "「具体模型·按提供方选择」";
+      content: "具体模型·按提供方选择";
       position: absolute; left: var(--kiro-byo-heading-inset, 0px);
       right: 0; top: -22px; display: block;
       pointer-events: none; text-align: left;
@@ -143,6 +152,7 @@ def block(labels: dict[str, dict[str, str]] | None = None, *, timing_asset: Path
     }
     button[data-kiro-byo-crew11-auto="1"] { display: none !important; }
     button[role="option"] [data-kiro-byo-type-wire-caption="1"] { display: none !important; }
+    button[role="option"] [data-kiro-byo-model-wire-caption="1"] { display: none !important; }
     button[data-kiro-byo-crew11-type-first="1"],
     button[data-kiro-byo-crew11-model-first="1"] { position: relative; }
     button[data-kiro-byo-crew11-type-first="1"] { margin-top: 16px; }
@@ -161,7 +171,7 @@ def block(labels: dict[str, dict[str, str]] | None = None, *, timing_asset: Path
       border-top: 1px dashed var(--border-strong, var(--border, #bbb));
     }
   </style>
-''' + '  ' + END + '\n')
+''') + '  ' + END + '\n')
 
 
 def _bundle_contract(dist: Path) -> None:

@@ -2,10 +2,11 @@
 Run with Python Playwright and Chromium installed; no Crew or provider credentials.
 """
 from pathlib import Path
+from tests._ui_sources import read_all_ui
 from playwright.sync_api import sync_playwright
 import os
 ROOT=Path(__file__).resolve().parents[1]
-source=(ROOT/'ui/index.mjs').read_text()
+source=read_all_ui()
 component=source[source.index('function taskSelectPlacement('):source.index('\nfunction ProviderForm(')]
 css=(ROOT/'ui/styles.mjs').read_text().split('export const CSS=`',1)[1].rsplit('`',1)[0]
 fixture='''<style>:root{--bg:#e9edf4;--card:#fff;--panel:#e9edf4;--text:#222;--border:#ccc;--accent:#357abf}html,body{margin:0;height:100%}#app{width:100%;height:100%}</style><div id="app" class="ka-root" data-ka-scheme="light"><div class="ka-task-dashboard"><section class="ka-panel fill ka-task-schedules" style="position:absolute;left:20px;top:80px;width:510px;height:300px"><div class="ka-panel-head"><h2>计划日程</h2></div><div class="ka-panel-body" id="panel"><div class="ka-task-card ka-task-console-job"><div style="height:65px">任务</div><div class="ka-task-console-model-row"><span>执行模型</span><div class="ka-select-wrap ka-select-floating" id="wrap"><button class="ka-select-trigger" id="trigger" aria-expanded="true">mimo-v2.6-flash <span class="ka-select-arrow"><svg width="14" height="14"><path d="M7 5 L14 10 L7 15 Z"/></svg></span></button><div class="ka-select-menu" id="menu" popover="manual" role="listbox" style="visibility:hidden"></div></div></div><p>高级执行设置</p></div></div></section></div></div>'''

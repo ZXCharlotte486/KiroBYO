@@ -13,7 +13,7 @@
     "windows": "not_verified"
   },
   "baseline": "0.11.9+4f4f794903365a8b",
-  "build_id": "0.12.0+3fe077319003f2db",
+  "build_id": "0.12.0+e3436c7468102d01",
   "cardinal_groups": {
     "Capability": [
       "Format",
@@ -47,17 +47,17 @@
   },
   "cardinal_source_ownership": {
     "Account": 10,
-    "Agent Harness": 21,
+    "Agent Harness": 22,
     "BYOM": 2,
-    "Core": 85,
+    "Core": 92,
     "Decision Engine": 24,
-    "Diagnostics": 19,
+    "Diagnostics": 21,
     "Dyna": 1,
     "Format": 9,
     "Gaia": 2,
     "Model": 18,
     "Provider": 50,
-    "Session": 24,
+    "Session": 25,
     "Task": 8,
     "Tiga": 1,
     "Tool": 57
@@ -106,7 +106,7 @@
     "scope": "offline chart, usage projection; Windows/live APIs/full Python not rerun"
   },
   "release_approved": false,
-  "runtime_sha256": "3fe077319003f2db4db973eddfb761f868373b05ff0daf19bc5898fded03e9c1",
+  "runtime_sha256": "e3436c7468102d01d9a9df12c5429a568b19bfa9bfa24c1a2b0cf0898cf888d8",
   "ui_validation": {
     "locales": "5 passed; no missing keys",
     "mode_layout": "660 passed",

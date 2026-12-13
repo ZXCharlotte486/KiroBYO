@@ -1271,9 +1271,14 @@ async def update_mode(request: web.Request, ctx: Any) -> web.Response:
 async def remove_provider(request: web.Request, ctx: Any) -> web.Response:
     home = await _app_home(ctx)
     provider_id = _provider_id(request)
+    warnings: list[str] = []
     with use_app_home(home):
-        await asyncio.to_thread(delete_provider, provider_id, store=default_credential_store())
-    return _ok({"deleted": provider_id})
+        await asyncio.to_thread(delete_provider, provider_id,
+                                store=default_credential_store(), warnings=warnings)
+    payload = {"deleted": provider_id}
+    if warnings:
+        payload["warnings"] = warnings
+    return _ok(payload)
 
 
 @guarded
@@ -1654,8 +1659,23 @@ def _selection_rows(config: Any) -> list[dict[str, str]]:
                 })
     except Exception:
         pass
+    # Display the real invocation ID, not the catalogue friendly name, and
+    # group by configured connection so same-named models on different
+    # platforms stay distinguishable. Presentation only; selection ids stable.
+    from collections import Counter
+    _provider_names = Counter(str(p.name) for p in config.providers)
+    _provider_groups = {
+        str(p.id): (f"{p.name} ({p.id})" if _provider_names[str(p.name)] > 1 else str(p.name))
+        for p in config.providers
+    }
     rows.extend(
-        {"id": public_id, "name": model.name, "kind": "concrete"}
+        {
+            "id": public_id,
+            "name": model.name,
+            "kind": "concrete",
+            "display_name": model.wire_model_id,
+            "provider_group": _provider_groups.get(str(model.provider_id), ""),
+        }
         for public_id, model in public_models
     )
     return rows

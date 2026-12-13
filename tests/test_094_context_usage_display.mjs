@@ -1,7 +1,8 @@
 import test from 'node:test';
+import {readAllUi} from './_ui_sources.mjs'
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-const source=readFileSync(new URL('../ui/index.mjs',import.meta.url),'utf8');
+const source=readAllUi();
 const fn=source.match(/^function directUsageDisplay\(.*$/m)?.[0];
 assert.ok(fn);
 const display=new Function('ACTIVE_UI_LOCALE',`${fn};return directUsageDisplay;`)('en-US');

@@ -9,7 +9,9 @@ from __future__ import annotations
 from typing import Any, Callable
 
 from ..policy_packs import execution_policy_sha256
-from ..diagnostics.telemetry import TurnTelemetry
+from ..diagnostics.telemetry import (
+    TurnTelemetry, estimate_tool_schema_tokens, usage_meta_payload,
+)
 from ..diagnostics.resource_attribution import attribute_session
 from ..diagnostics.utility_purpose import purpose_for_source
 from ..cardinal.reasoning_control import concrete_thinking_preference
@@ -64,6 +66,134 @@ def _safe_type_route_diagnostics(decision: Any, *, provider: str, model: str) ->
         return {"status": "projection_failed", "error_type": type(exc).__name__}
 
 
+def _context_usage(state: Any) -> tuple[int | None, str]:
+    """Exact current-prompt occupancy only; cumulative counters never qualify."""
+    value = getattr(state, "context_used_tokens", None)
+    if type(value) is int and value > 0:
+        return value, "runtime_state"
+    return None, "unavailable"
+
+
+def _context_window(model: Any) -> tuple[int | None, str]:
+    """Declared model window, optionally capped by the user's context limit.
+
+    An unknown limit or model window stays unknown. No reference window is
+    synthesized, because Crew treats ``usage_update.size`` as authoritative.
+    """
+    declared = getattr(model, "context_window", None)
+    if type(declared) is not int or declared <= 0:
+        return None, "unavailable"
+    try:
+        from ..cardinal.cardinal_context import configured_context_limit
+        from ..config import effective_context_window
+        limit = configured_context_limit()
+        window = effective_context_window(declared, limit)
+    except Exception:
+        # Diagnostics must never turn a completed provider turn into a failure.
+        return None, "unavailable"
+    if type(window) is not int or window <= 0:
+        return None, "unavailable"
+    if type(limit) is int and limit < declared:
+        return window, "served_model_capped_by_config"
+    return window, "served_model_declared"
+
+
+def _decision_usage(state: Any) -> dict[str, int] | None:
+    """Routing-decision call usage, kept separate from provider-round totals.
+
+    Crew's PromptResponse totals include this receipt (it is a real billed call),
+    while ``state.input_tokens`` does not. ``None`` means nothing was reported.
+    """
+    raw = getattr(state, "decision_usage", None)
+    if not isinstance(raw, dict):
+        return None
+    out: dict[str, int] = {}
+    for key in ("input_tokens", "output_tokens", "cached_tokens",
+                "cache_write_tokens", "reasoning_tokens"):
+        value = raw.get(key)
+        if type(value) is int and value > 0:
+            out[key] = value
+    return out or None
+
+
+def _tool_token_fields(state: Any, schema_bytes: Any) -> dict[str, Any]:
+    """Exact schema bytes plus a labelled estimate; never invent call tokens."""
+    estimate = estimate_tool_schema_tokens(schema_bytes)
+    call_tokens = getattr(state, "tool_call_tokens", None)
+    if type(call_tokens) is not int or call_tokens < 0:
+        call_tokens = None
+    return {
+        "tool_schema_token_estimate": estimate,
+        "tool_schema_token_basis": (
+            "estimated_bytes_div_4" if estimate is not None else "unavailable"),
+        "tool_call_tokens": call_tokens,
+        "tool_call_token_basis": (
+            "provider_reported" if call_tokens is not None else "unavailable"),
+    }
+
+
+def usage_meta_from_state(state: Any) -> dict[str, Any] | None:
+    """Compact ``_meta`` usage projection from live loop state, or None.
+
+    The terminal PromptResponse is built from this same state, so reusing the
+    telemetry breakdown keeps the wire payload and the turn ledger in one
+    vocabulary. Returns None when the turn reported no usage at all, which
+    keeps empty/cancelled-before-invoke responses byte-light.
+    """
+    receipt = _decision_usage(state)
+    used, used_basis = _context_usage(state)
+    if not (
+        receipt or used
+        or int(getattr(state, "input_tokens", 0) or 0)
+        or int(getattr(state, "output_tokens", 0) or 0)
+        or int(getattr(state, "cached_tokens", 0) or 0)
+        or int(getattr(state, "cache_write_tokens", 0) or 0)
+        or int(getattr(state, "reasoning_tokens", 0) or 0)
+    ):
+        return None
+    session = getattr(state, "turn_session", None)
+    window = int(getattr(state, "context_window_tokens", 0) or 0)
+    tool_tokens = _tool_token_fields(state, getattr(state, "tool_schema_bytes", 0))
+    turn = TurnTelemetry(
+        timestamp=0.0,
+        session_id=str(getattr(session, "session_id", "") or ""),
+        outcome="",
+        requested_model=str(getattr(session, "model", "") or ""),
+        provider_id=str(getattr(state, "served_provider_id", "") or ""),
+        served_model=str(getattr(state, "served_model_id", "") or ""),
+        effort="",
+        total_ms=0.0,
+        first_visible_ms=0.0,
+        upstream_ms=float(getattr(state, "upstream_ms", 0.0) or 0.0),
+        tool_ms=float(getattr(state, "tool_ms", 0.0) or 0.0),
+        mcp_wait_ms=float(getattr(state, "mcp_wait_ms", 0.0) or 0.0),
+        tool_calls=int(getattr(state, "tool_calls_total", 0) or 0),
+        native_calls=int(getattr(state, "native_tool_calls_total", 0) or 0),
+        tool_search_calls=int(getattr(state, "tool_search_calls_total", 0) or 0),
+        active_tools=int(getattr(state, "active_tools_count", 0) or 0),
+        tool_schema_bytes=int(getattr(state, "tool_schema_bytes", 0) or 0),
+        stream_chunks=int(getattr(state, "stream_chunks", 0) or 0),
+        stream_chars=int(getattr(state, "stream_chars", 0) or 0),
+        input_tokens=int(getattr(state, "input_tokens", 0) or 0),
+        output_tokens=int(getattr(state, "output_tokens", 0) or 0),
+        cached_tokens=int(getattr(state, "cached_tokens", 0) or 0),
+        cache_write_tokens=int(getattr(state, "cache_write_tokens", 0) or 0),
+        reasoning_tokens=int(getattr(state, "reasoning_tokens", 0) or 0),
+        cache_observed_input_tokens=getattr(state, "cache_observed_input_tokens", None),
+        cache_observed_read_tokens=getattr(state, "cache_observed_read_tokens", None),
+        cache_usage_reported=bool(getattr(state, "cache_usage_reported", False)),
+        cache_write_usage_reported=bool(getattr(state, "cache_write_usage_reported", False)),
+        reasoning_usage_reported=bool(getattr(state, "reasoning_usage_reported", False)),
+        decision_usage=receipt,
+        context_used_tokens=used,
+        context_window_tokens=window if window > 0 else None,
+        context_usage_basis=used_basis if used is not None else "",
+        context_window_basis="runtime_state" if window > 0 else "unavailable",
+        **tool_tokens,
+    )
+    return usage_meta_payload(turn)
+
+
 def build_turn_telemetry(
     session: Any, state: Any, *, outcome: str,
     completed_at: float, total_ms: float, first_ms: float,
@@ -96,6 +226,9 @@ def build_turn_telemetry(
     route_details = _safe_type_route_diagnostics(routing_decision, provider=state.served_provider_id, model=state.served_model_id)
     if route_details is not None and getattr(state, "dynamic_transitions", None):
         route_details["dynamic_transitions"] = list(state.dynamic_transitions[:17])
+    context_used, context_used_basis = _context_usage(state)
+    context_window, context_window_basis = _context_window(served_spec)
+    tool_tokens = _tool_token_fields(state, getattr(state, "tool_schema_bytes", 0))
     return TurnTelemetry(
         request_source=source, request_source_basis=basis, request_parent_session_id=parent,
         request_utility_purpose=purpose_for_source(getattr(session, "active_utility_purpose", ""), source),
@@ -131,6 +264,7 @@ def build_turn_telemetry(
         stream_chunks=state.stream_chunks,
         stream_chars=state.stream_chars,
         provider_usage=getattr(state, "provider_usage", None),
+        decision_usage=_decision_usage(state),
         input_tokens=state.input_tokens,
         direct_input_tokens=getattr(state, "direct_input_tokens", None),
         peak_direct_input_tokens=getattr(state, "peak_direct_input_tokens", None),
@@ -146,6 +280,11 @@ def build_turn_telemetry(
         cache_usage_reported=state.cache_usage_reported,
         cache_write_usage_reported=state.cache_write_usage_reported,
         reasoning_usage_reported=state.reasoning_usage_reported,
+        context_used_tokens=context_used,
+        context_window_tokens=context_window,
+        context_usage_basis=context_used_basis,
+        context_window_basis=context_window_basis,
+        **tool_tokens,
         error_kind=error_kind,
         error_category=error_category,
         error_site=error_site,
@@ -253,6 +392,7 @@ def build_background_accounting_telemetry(session: Any, state: Any, *, outcome: 
         cache_write_usage_reported=state.cache_write_usage_reported,
         reasoning_usage_reported=state.reasoning_usage_reported,
         provider_usage=getattr(state, "provider_usage", None),
+        decision_usage=_decision_usage(state),
         run_id=state.turn_run_id, turn_id=state.turn_trace_id,
         request_source=source, request_source_basis=basis,
         request_utility_purpose=purpose_for_source(getattr(session, "active_utility_purpose", ""), source),

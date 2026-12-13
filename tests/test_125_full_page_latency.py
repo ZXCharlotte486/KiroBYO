@@ -8,6 +8,7 @@ import time
 import types
 from contextlib import nullcontext
 from pathlib import Path
+from tests._ui_sources import read_all_ui
 
 from backend.status_cache import StatusCache
 
@@ -86,7 +87,7 @@ def test_preview_does_not_claim_verified_host_or_call_expensive_audit(monkeypatc
 
 
 def test_all_page_navigation_is_visible_before_host_and_heavy_pages_are_demand_driven():
-    js = (Path(__file__).resolve().parents[1] / 'ui/index.mjs').read_text(encoding='utf-8')
+    js = read_all_ui()
     assert "api('/status/preview')" in js
     assert 'if(status?.partial)' in js
     assert 'if(tab===\'settings\'&&status.partial)' in js

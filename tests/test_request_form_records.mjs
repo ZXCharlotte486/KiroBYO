@@ -1,4 +1,5 @@
 import test from 'node:test'
+import {readAllUi} from './_ui_sources.mjs'
 import assert from 'node:assert/strict'
 import {requestFormIdentity,requestFormFilterKey} from '../ui/records_sync.mjs'
 import {readFileSync} from 'node:fs'
@@ -17,7 +18,7 @@ test('form filter identity separates forms, direct and unknown and never guesses
   assert.equal(requestFormIdentity({request_form:{kind:'form',pack:'tiga',policy:'x:y'}}).key,'unknown')
 })
 test('row, detail, search and independent form filter consume shared projection',()=>{
- const src=readFileSync(new URL('../ui/index.mjs',import.meta.url),'utf8')
+ const src=readAllUi()
  assert.ok(src.includes('formName(requestFormIdentity(t))'))
  assert.ok(src.includes('formLabel(selectedTurn)'))
  assert.ok(src.includes('formEvidence(selectedTurn)'))
@@ -39,7 +40,7 @@ test('no-form filter combines direct, unknown and invalid form records without c
  for(const t of [direct,unknown,invalid,{}]) assert.equal(requestFormFilterKey(t),'none')
  assert.equal(requestFormIdentity(direct).kind,'direct')
  assert.equal(requestFormIdentity(unknown).kind,'unknown')
- const src=readFileSync(new URL('../ui/index.mjs',import.meta.url),'utf8')
+ const src=readAllUi()
  assert.ok(src.includes("const formName=f=>f.kind==='form'?catalogPolicyName(modeCatalog,f.pack,f.policy):'—'"))
  assert.ok(src.includes('key=requestFormFilterKey(t),prior=formGroups.get(key)'))
  assert.ok(src.includes("formName(f):tr('records.form.none')"))

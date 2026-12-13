@@ -4,6 +4,7 @@ from __future__ import annotations
 from dataclasses import replace
 import json
 from pathlib import Path
+from tests._ui_sources import read_all_ui
 
 from kiro_byo.config import KiroByoConfig, ModelSpec, ProviderSpec
 from kiro_byo.models.deployment_binding import execution_binding
@@ -139,7 +140,7 @@ def test_crew_gate_kept_and_ui_does_not_show_diagnostics_in_capability_drawer():
     root=Path(__file__).resolve().parents[1]
     batch=(root/'src/kiro_byo/runtime/tool_batch_execution.py').read_text()
     dispatcher=(root/'src/kiro_byo/runtime/native_tool_dispatch.py').read_text()
-    ui=(root/'ui/index.mjs').read_text()
+    ui=read_all_ui()
     routes=(root/'backend/routes.py').read_text()
     assert batch.index('ports.dispatch.native(session, call, arguments)') < batch.index('"tool.specialist.observed"')
     assert '_request_tool_permission(' in dispatcher

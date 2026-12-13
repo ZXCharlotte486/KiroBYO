@@ -1,8 +1,9 @@
 import test from 'node:test'
+import {readAllUi} from './_ui_sources.mjs'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import vm from 'node:vm'
-const ui=readFileSync(new URL('../ui/index.mjs',import.meta.url),'utf8')
+const ui=readAllUi()
 const form=ui.slice(ui.indexOf('function ProviderForm('),ui.indexOf('\nfunction ',ui.indexOf('function ProviderForm(')+1))
 const preset={id:'gemini',category:'global',display_name:'Google Gemini',default_base_url:'https://generativelanguage.googleapis.com/v1beta',transport:'gemini-interactions',available:true,requires_api_key:true,transport_options:[{value:'gemini-interactions',label:'Interactions'},{value:'gemini-generate-content',label:'GenerateContent'}]}
 function harness(base){

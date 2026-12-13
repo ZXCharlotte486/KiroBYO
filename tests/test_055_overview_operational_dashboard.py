@@ -6,16 +6,17 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from tests._ui_sources import read_all_ui
 
 UI = Path(__file__).resolve().parents[1] / "ui" / "index.mjs"
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="Node.js required for UI smoke")
 def test_overview_uses_authoritative_health_not_harness_selector_cache() -> None:
-    source = UI.read_text(encoding="utf-8")
+    source = read_all_ui()
     assert "showOperationalDashboard?readyOverview:setupOverview" in source
     start = source.index("function OverviewPage({status,ops,onNavigate,verificationError,onRetry}){")
-    end = source.index("\nfunction ProvidersPage(", start)
+    end = source.index("\nexport {OverviewPage}", start)
     function = source[start:end]
     js = r'''
 const vm = require('node:vm');
@@ -66,9 +67,9 @@ console.log('overview conditional smoke passed');
 
 @pytest.mark.skipif(shutil.which('node') is None, reason='Node is needed for UI functional smoke')
 def test_partial_status_failure_replaces_spinner_with_retry():
-    source=UI.read_text(encoding='utf-8')
+    source=read_all_ui()
     start=source.index('function OverviewPage({status,ops,onNavigate,verificationError,onRetry}){')
-    fn=source[start:source.index('\nfunction ProvidersPage(',start)]
+    fn=source[start:source.index('\nexport {OverviewPage}',start)]
     js=r'''
 const vm=require('node:vm'),assert=require('node:assert/strict');
 const enabledModelCount=vm.runInNewContext('('+process.argv[2]+')');
@@ -89,9 +90,9 @@ def _count_helper():
 
 @pytest.mark.skipif(shutil.which('node') is None, reason='Node is needed for UI functional smoke')
 def test_setup_progress_counts_disk_install_before_restart_and_current_selector():
-    source=UI.read_text(encoding='utf-8')
+    source=read_all_ui()
     start=source.index('function OverviewPage({status,ops,onNavigate,verificationError,onRetry}){')
-    fn=source[start:source.index('\nfunction ProvidersPage(',start)]
+    fn=source[start:source.index('\nexport {OverviewPage}',start)]
     js=r'''
 const vm=require('node:vm'),assert=require('node:assert/strict');
 const enabledModelCount=vm.runInNewContext('('+process.argv[2]+')');

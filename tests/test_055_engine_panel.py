@@ -1,5 +1,6 @@
 """App-owned engine UX contract. Host GUI/E2E is never faked by these tests."""
 from pathlib import Path
+from tests._ui_sources import read_all_ui
 import hashlib
 import json
 import os
@@ -126,7 +127,7 @@ def test_symlink_destination_fails_closed(tmp_path):
 
 def test_app_has_no_private_engine_switch():
     root=Path(__file__).resolve().parents[1]
-    ui=(root/'ui/index.mjs').read_text()
+    ui=read_all_ui()
     backend=(root/'backend/routes.py').read_text()
     from backend import engine_panel
     assert "api('/engine-panel/switch'" not in ui
@@ -138,7 +139,7 @@ def test_app_has_no_private_engine_switch():
 
 def test_five_locales_and_app_routes_present():
     root=Path(__file__).resolve().parents[1]
-    ui=(root/'ui/index.mjs').read_text()
+    ui=read_all_ui()
     backend=(root/'backend/routes.py').read_text()
     assert "api('/engine-panel/install'" not in ui
     assert "api('/engine-panel/switch'" not in ui

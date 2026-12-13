@@ -146,6 +146,27 @@
           part.removeAttribute('data-kiro-byo-type-wire-caption');
       }
     }
+    // Concrete model rows: the picker name is the invocation ID itself, so
+    // Crew's redundant machine-ID caption is hidden. Presentation only; the
+    // data-model-id attribute, checkmark and onSelect flow stay untouched.
+    function hideModelWireCaption(row, wire) {
+      if (!row || !row.querySelectorAll) return;
+      var name = modelNode(row);
+      var spans = row.querySelectorAll('span,code,small');
+      for (var i = 0; i < spans.length; i++) {
+        var part = spans[i];
+        if (part === name || (part.contains && part.contains(name)) ||
+            (name && name.contains && name.contains(part))) continue;
+        var text = (part.textContent || '').trim();
+        var redundant = !part.childElementCount && text === wire;
+        if (redundant) {
+          if (!part.hasAttribute('data-kiro-byo-model-wire-caption'))
+            part.setAttribute('data-kiro-byo-model-wire-caption', '1');
+        }
+        else if (part.hasAttribute('data-kiro-byo-model-wire-caption'))
+          part.removeAttribute('data-kiro-byo-model-wire-caption');
+      }
+    }
     function groupHeading(key, count) {
       if (!document.createElement) return null;
       var button = document.createElement('button');
@@ -154,7 +175,7 @@
       button.setAttribute('aria-label', key + '，' + count + ' 个模型');
       button.className = 'kiro-byo-provider-group';
       var text = document.createElement('span');
-      text.textContent = key.charAt(0) === '「' && key.slice(-1) === '」' ? key : '「' + key + '」';
+      text.textContent = key;
       button.append(text);
       var line = document.createElement('span');
       line.className = 'kiro-byo-provider-line';

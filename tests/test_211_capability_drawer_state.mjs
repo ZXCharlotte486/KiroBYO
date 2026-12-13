@@ -1,7 +1,8 @@
 import test from 'node:test'
+import {readAllUi} from './_ui_sources.mjs'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
-const src=readFileSync(new URL('../ui/index.mjs',import.meta.url),'utf8')
+const src=readAllUi()
 const section=src.slice(src.indexOf('const MODALITIES='),src.indexOf('function ModelsPage('))
 // Exercise the actual editor's event handlers using an offline hook/render harness.
 // This does not simulate React DOM reconciliation or Windows WebView layout.

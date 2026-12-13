@@ -47,7 +47,7 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_parser("credential-status", help="print the selected OS credential backend without revealing secrets")
     sub.add_parser("paths", help="print resolved Kiro BYO and Kiro Crew data paths")
 
-    ui = sub.add_parser("ui", help="open the local provider/credential management UI")
+    ui = sub.add_parser("ui", help="deprecated: open the legacy local provider/credential management UI (prefer Crew's /kiro-byo page)")
     ui.add_argument("--port", type=int, default=8765)
     ui.add_argument("--no-browser", action="store_true")
     return parser
@@ -242,6 +242,12 @@ def main() -> int:
         print(f"kiro_crew_data={crew_home if crew_home is not None else '<unknown>'}")
         return 0
     if args.command == "ui":
+        import sys
+        print(
+            "DEPRECATED: `kiro-byo ui` is deprecated; use the /kiro-byo page inside KiroCrew instead.",
+            file=sys.stderr,
+            flush=True,
+        )
         from .credential_store import CredentialStoreError
         try:
             from .web_ui import serve_ui

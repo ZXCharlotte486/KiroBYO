@@ -13,7 +13,13 @@ from kiro_byo.resource_contracts import ProviderSpec
 from kiro_byo.diagnostics.utility_purpose import NATIVE_DECISION_PURPOSES, PURPOSES
 from kiro_byo.diagnostics.resource_attribution import attribute_session, source_group
 from kiro_byo.host import crew_utility_identity as bridge
+from kiro_byo import provider_products
 from test_0103_utility_identity import session
+
+
+@pytest.fixture(autouse=True)
+def enforce_commercial_scope(monkeypatch):
+    monkeypatch.setattr(provider_products, "COMMERCIAL_SCOPE_ENFORCED", True)
 
 @pytest.mark.parametrize('url', [
     'https://api.openai.com/v1', 'https://api.anthropic.com/v1',

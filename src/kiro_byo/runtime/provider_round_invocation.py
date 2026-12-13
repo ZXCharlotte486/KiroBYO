@@ -23,6 +23,24 @@ from .turn_loop_types import _ProviderRoundOutcome
 from ..session.tool_transcript_repair import repair_tool_result_gaps
 
 
+def steer_owns_interruption(session: Any) -> bool:
+    """True when a queued steer, never a cancel, caused this interruption.
+
+    A steer deliberately abandons the in-flight round locally so the turn can
+    resume with the queued guidance. That is different from an unrequested
+    upstream disconnect, which must remain fail-closed. ``steer_restart_pending``
+    covers a retract that cleared the event after the adapter had already seen
+    it; ``steer_queue`` keeps the check honest if the event was cleared early.
+    """
+    if session.cancel_event.is_set():
+        return False
+    return bool(
+        session.steer_event.is_set()
+        or getattr(session, "steer_restart_pending", False)
+        or getattr(session, "steer_queue", ())
+    )
+
+
 class ProviderInvocationMixin:
     def _publish_round_context_usage(self, session: Any, role: str, model: Any, usage: Any) -> None:
         """Only the active lead's provider-reported occupancy drives Crew.
@@ -47,6 +65,8 @@ class ProviderInvocationMixin:
             retain_crew_session_context=True,
         ) if window else None
         projected = projection.messages if projection is not None else messages
+        # Older ContextProjection builds lack active_clipped; never assume it.
+        active_clipped = getattr(projection, "active_clipped", 0)
         # A missing memory marker is itself useful diagnosis. Record it even
         # when Crew sent NO recognizable memory envelope, so that an absent
         # host injection can be distinguished from our budget dropping it.
@@ -80,12 +100,14 @@ class ProviderInvocationMixin:
             'input_budget': projection.input_budget if projection else None,
             'omitted_messages': projection.omitted if projection else 0,
             'clipped_tool_results': projection.clipped_tools if projection else 0,
+            'active_turn_clipped_tool_results': active_clipped,
             'estimate_kind': 'local_heuristic' if projection else 'unknown',
         })
         if projection is not None and projection.before != projection.after:
             self._runtime_event("context.budget.applied", session, data={
                 "before": projection.before, "after": projection.after, "budget": projection.input_budget,
                 "omitted_messages": projection.omitted, "clipped_tool_results": projection.clipped_tools,
+                "active_turn_clipped_tool_results": active_clipped,
             })
         return projected
 
@@ -116,6 +138,9 @@ class ProviderInvocationMixin:
         ProviderError/ProviderInterrupted escape so fallback, steering and
         cancellation remain turn-level decisions rather than transport policy.
         """
+        # Tool order is the caller's visibility order and is passed through
+        # unchanged. The ACP surface (and its tests) treats it as stable input,
+        # and the active catalogue is already built in a deterministic order.
         model_accepts_tools = getattr(round_model, "tool_use", None) is not False
         offered_tool_names = {str((tool.get("function") or {}).get("name") or "") for tool in tools}
         if model_accepts_tools:
@@ -236,12 +261,23 @@ class ProviderInvocationMixin:
                     },
                 )
                 prefix_count += 1
-            if pending_replan_notice:
-                provider_messages.insert(
-                    prefix_count,
-                    {"role": "system", "content": pending_replan_notice},
-                )
-                prefix_count += 1
+
+        if pending_replan_notice:
+            # Trailing placement keeps the system prompt and wire history
+            # byte-identical across replans only for adapters that send system
+            # rows in place. Adapters that hoist system messages into a
+            # top-level field (Responses ``instructions``, Anthropic
+            # ``system``) rebuild that block, so only the conversation prefix
+            # stays cacheable there. The append index is >= active_from
+            # (= prefix_count + history_wire_start), so the context budget
+            # still pins this notice as active-round content.
+            provider_messages.append({"role": "system", "content": pending_replan_notice})
+            self._runtime_event("context.notice.trailing", session, data={
+                "step": step,
+                "role": round_role,
+                "chars": len(pending_replan_notice),
+                "placement": "after_history",
+            })
 
         provider_messages = self._fit_provider_context(
             session, provider_messages, tools, round_model,
@@ -272,10 +308,8 @@ class ProviderInvocationMixin:
                 "foreground_reserved": group.foreground_reserved if group else None,
             })
 
-        status_card = utility and getattr(session, "active_utility_purpose", "") == "dynamic_dashboard_card"
         with provider_admission(
             round_provider, utility=utility,
-            **({"max_wait": 5.0} if status_card else {}),
             interrupt=lambda: self._interrupt_requested(session), observe_utility=observe_admission,
             observe_group=observe_group,
         ) as admission:
@@ -335,11 +369,14 @@ class ProviderInvocationMixin:
                 session, round_provider, round_model, round_thinking, wire_effort,
                 role=round_role, tools=tools,
             )
-            if status_card:
-                # Leave time for Crew to cancel and destroy its background session.
-                # This is a socket idle bound, not a guaranteed wall-clock deadline.
+            if utility:
+                # Background utility rounds stay inside Crew's 45s cancel budget:
+                # a 15s socket-idle bound on the first attempt leaves room for one
+                # 12s retry (15s queue + 15s + 12s = 42s < 45s), so a hung upstream
+                # is retried to completion rather than recorded as a failure.
+                # Socket idle bound, not a guaranteed wall-clock deadline.
                 from dataclasses import replace
-                wire_provider = replace(wire_provider, timeout_seconds=min(wire_provider.timeout_seconds, 35.0))
+                wire_provider = replace(wire_provider, timeout_seconds=min(wire_provider.timeout_seconds, 15.0))
             if utility_cap:
                 self._runtime_event("provider.utility.output_budget", session, data={
                     "purpose": session.active_utility_purpose, "max_output_tokens": utility_cap,
@@ -351,15 +388,27 @@ class ProviderInvocationMixin:
                     data={"round_id": round_receipt}, critical=True)
             else:
                 round_receipt = ""
-            try:
-                from ..host.crew_workload import commercial_turn_purpose
-                with admitted_dispatch(wire_provider, purpose=commercial_turn_purpose(session, role=round_role, workload=workload)):
-                    turn = self._provider_completion(
-                        wire_provider,
+            emitted = False
+            call_on_text, call_on_reasoning = on_text, on_reasoning
+            if utility:
+                def call_on_text(text):
+                    nonlocal emitted
+                    emitted = True
+                    return on_text(text)
+                if on_reasoning is not None:
+                    def call_on_reasoning(text):
+                        nonlocal emitted
+                        emitted = True
+                        return on_reasoning(text)
+            from ..host.crew_workload import commercial_turn_purpose
+            def attempt(wp):
+                with admitted_dispatch(wp, purpose=commercial_turn_purpose(session, role=round_role, workload=workload)):
+                    return self._provider_completion(
+                        wp,
                         round_model.model_id,
                         provider_messages,
-                        on_text,
-                        on_reasoning=on_reasoning,
+                        call_on_text,
+                        on_reasoning=call_on_reasoning,
                         reasoning_effort=wire_effort or None,
                         thinking_mode=round_thinking,
                         model_spec=wire_model,
@@ -372,8 +421,20 @@ class ProviderInvocationMixin:
                         should_interrupt=lambda: self._interrupt_requested(session),
                         context_prepared=True,
                     )
-            except ProviderError as exc:
-                if round_receipt and not getattr(exc, "outcome_unknown", False):
+            def settle_error(exc):
+                outcome_unknown = getattr(exc, "outcome_unknown", False)
+                # A steer deliberately abandons an admitted round so the turn can
+                # resume with the queued guidance. Leaving that round unsettled
+                # would block admission of every following round, so settle it
+                # with the only main-scope terminal value. This records local
+                # abandonment; it makes no claim that the sent request was unsent
+                # or unbilled (the request may already have executed upstream).
+                steer_abandoned = (
+                    isinstance(exc, ProviderInterrupted)
+                    and outcome_unknown
+                    and steer_owns_interruption(session)
+                )
+                if round_receipt and (steer_abandoned or not outcome_unknown):
                     self._checkpoint_durable_run(session, "provider_round_settled",
                         data={"round_id": round_receipt, "result": "rejected_or_unsent"}, critical=True)
                 # Timing covers the adapter call, not context projection or queueing.
@@ -385,7 +446,37 @@ class ProviderInvocationMixin:
                     queue_ms=getattr(exc, "local_queue_ms", admission.wait_ms if admission else 0.0),
                     host_role=host_role,
                 )
-                raise
+            try:
+                turn = attempt(wire_provider)
+            except ProviderError as exc:
+                # Background utility rounds are zero-tool, read-only generation.
+                # If nothing was emitted yet and the host has not cancelled, give
+                # a hung or transiently failing upstream one more chance with a
+                # tighter idle bound so the task completes inside Crew's 45s
+                # budget instead of being recorded as a failure. Cancel/steer,
+                # local admission, and outcome-unknown errors are never retried.
+                retryable = (
+                    utility and not emitted
+                    and not isinstance(exc, ProviderInterrupted)
+                    and getattr(exc, "category", "") not in ("local_capacity", "control")
+                    and not getattr(exc, "outcome_unknown", False)
+                    and not self._interrupt_requested(session)
+                )
+                if not retryable:
+                    settle_error(exc)
+                    raise
+                from dataclasses import replace as _replace
+                retry_provider = _replace(wire_provider, timeout_seconds=min(wire_provider.timeout_seconds, 12.0))
+                self._runtime_event("provider.utility.retry", session, data={
+                    "provider_id": round_provider.id, "model": round_model.model_id,
+                    "first_error_category": getattr(exc, "category", ""),
+                })
+                started = time.perf_counter()
+                try:
+                    turn = attempt(retry_provider)
+                except ProviderError as exc2:
+                    settle_error(exc2)
+                    raise
             if round_receipt:
                 self._checkpoint_durable_run(session, "provider_round_settled",
                     data={"round_id": round_receipt, "result": "response"}, critical=True)

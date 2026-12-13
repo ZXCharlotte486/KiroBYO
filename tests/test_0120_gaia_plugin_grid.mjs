@@ -1,8 +1,9 @@
 import test from 'node:test'
+import {readAllUi} from './_ui_sources.mjs'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {WORKSPACE_COPY} from '../ui/ux_locale_fallback.mjs'
-const src=readFileSync(new URL('../ui/index.mjs',import.meta.url),'utf8')
+const src=readAllUi()
 const section=src.slice(src.indexOf('  const modeCards='),src.indexOf('  // Source mode stays visible'))
 const picker=src.slice(src.indexOf('function PluginZipField('),src.indexOf('function SettingsPage('))
 const h=(tag,props,...children)=>typeof tag==='function'?tag({...props,children}):({tag,props:props||{},children})

@@ -221,15 +221,6 @@ def decision_admission(config: Any, session: Any, route: Any, text: str, *, resu
         return "skipped", "manual_controls"
     if session.cancel_event.is_set() or session.steer_event.is_set():
         return "skipped", "interrupted"
-    from ..host.crew_orchestration_boundary import crew_agent_role
-    from ..host.crew_workload import background_workload
-    link = getattr(session, "host_work_link", None)
-    if (options_for(session).orchestration_role or options_for(session).side_read_only
-            or crew_agent_role(getattr(getattr(session, "agent", None), "agent_id", None))
-            or (isinstance(link, dict) and link.get("taskId") and link.get("role") in {"conductor", "worker", "background"})
-            or background_workload(getattr(session, "agent", None), text) != "chat"
-            or options_for(session).attribution_channel in {"cron", "subagent", "taskrunner", "workflow", "workflow_pool", "workflow_author", "consolidation", "heartbeat", "background", "secretary", "side", "thread"}):
-        return "skipped", "background_or_delegated"
     from ..protocol import parse_type_selection
     selected = parse_type_selection(getattr(session, "model", ""))
     decision = route.decision

@@ -1,8 +1,9 @@
 import test from 'node:test'
+import {readAllUi} from './_ui_sources.mjs'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { WORKSPACE_CSS } from '../ui/workspace.mjs'
-const ui=readFileSync(new URL('../ui/index.mjs',import.meta.url),'utf8')
+const ui=readAllUi()
 const models=ui.slice(ui.indexOf('function ModelsPage('),ui.indexOf('function ModesPage('))
 test('single-screen layout is integrated into the real App and uses host theme tokens',()=>{
   assert.match(ui,/const css=CSS\+WORKSPACE_CSS;[\s\S]*?if\(el\.textContent!==css\)el\.textContent=css/)
@@ -22,7 +23,7 @@ test('model catalogue selects a visible row and mounts the real permanent guarde
   assert.match(models,/leaveDetail\(\(\)=>setEditing/)
   assert.match(models,/else leaveDetail\(\(\)=>setQuery\(value\)\)/)
   assert.match(models,/else leaveDetail\(\(\)=>setProviderId\(value\)\)/)
-  assert.match(WORKSPACE_CSS,/\.ka-model-workspace\{grid-template-columns:var\(--ka-model-columns\)/)
+  assert.match(WORKSPACE_CSS,/\.ka-model-workspace\{[^}]*grid-template-columns:var\(--ka-model-columns\)/)
   assert.match(ui,/if\(embedded\)return \/\/ Never trap Tab or Escape/)
   assert.match(ui,/if\(pendingLeave\|\|isTextComposing\(event\)\)return/)
   assert.match(ui,/if\(e\.key==='Escape'&&open\)\{e\.preventDefault\(\);e\.stopPropagation\(\)/)

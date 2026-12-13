@@ -15,6 +15,13 @@ from kiro_byo.providers.admission import admitted_dispatch
 from kiro_byo.paths import use_app_home
 from kiro_byo.session.durable_runs import DurableRunStore
 from kiro_byo.cardinal.recovery_policy import RecoveryPolicy
+from kiro_byo import provider_products, specialized_transport
+
+
+@pytest.fixture(autouse=True)
+def enforce_commercial_scope(monkeypatch):
+    monkeypatch.setattr(provider_products, "COMMERCIAL_SCOPE_ENFORCED", True)
+    monkeypatch.setattr(specialized_transport, "COMMERCIAL_SCOPE_ENFORCED", True)
 
 
 @contextmanager

@@ -3,6 +3,7 @@
 Not a substitute for invoking PowerShell, Electron desktop, ACP, or RC1 on Windows.
 """
 from pathlib import Path
+from tests._ui_sources import read_all_ui
 import json
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -81,7 +82,7 @@ def test_five_languages_have_truthful_native_engine_keys():
         data=json.loads((LOCALES/(name+'.json')).read_text())
         assert data['harness.actual_engine']
         assert data['harness.actual_engine_unverified']
-    ui=(ROOT/'ui/index.mjs').read_text()
+    ui=read_all_ui()
     for key in ('integration.legacy_bot_saved_spec_blocked', 'integration.legacy_bot_unverified'):
         assert f"tr('{key}')" in ui or key in ui
     assert "api('/engine-panel/install'" not in ui

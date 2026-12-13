@@ -1,8 +1,9 @@
 import test from 'node:test'
+import {readAllUi} from './_ui_sources.mjs'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {uiCopy,workspaceCopy,RECORD_METRIC_FALLBACK} from '../ui/ux_locale_fallback.mjs'
-const source=readFileSync(new URL('../ui/index.mjs',import.meta.url),'utf8')
+const source=readAllUi()
 const css=readFileSync(new URL('../ui/styles.mjs',import.meta.url),'utf8')
 const page=source.slice(source.indexOf('function RecordsPage('),source.indexOf('function PluginZipField('))
 // Execute the same tr function as the app, not a substitute dictionary lookup.

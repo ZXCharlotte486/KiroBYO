@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict'
+import {readAllUi} from './_ui_sources.mjs'
 import {readFileSync} from 'node:fs'
 import test from 'node:test'
 import {inspectCapabilityImport} from '../ui/model_capability_json.mjs'
 
-const ui=readFileSync(new URL('../ui/index.mjs',import.meta.url),'utf8')
+const ui=readAllUi()
 const css=readFileSync(new URL('../ui/styles.mjs',import.meta.url),'utf8')
 
 test('historical traces and settings use the full English form label from the stable ID',()=>{
@@ -31,8 +32,9 @@ test('Tasks keeps schedules and model settings; source filters live only in Reco
   assert.match(css,/grid-template-rows:minmax\(0,1fr\);/)
   const zh=JSON.parse(readFileSync(new URL('../src/kiro_byo/locales/zh-CN.json',import.meta.url),'utf8'))
   assert.equal(zh['task_view.background_model'],'后台模型')
-  const tasks=ui.slice(ui.indexOf('function TasksPage('),ui.indexOf('function RecordsPage('))
-  assert.ok(tasks.includes('optionsForTask.filter(option=>backgroundPin(option.value))'))
+  const tasks=readFileSync(new URL('../ui/tasks_page.mjs',import.meta.url),'utf8')
+  // the background model value is normalised through backgroundPin before use
+  assert.ok(tasks.includes('const configuredBackground=backgroundPin(background.model)'))
   assert.ok(tasks.includes('expected_model:configuredBackground'))
   assert.ok(!tasks.includes('ka-task-source-list'))
   assert.ok(ui.includes('const filterGroups=Object.keys(RECORD_SOURCE_GROUPS)'))

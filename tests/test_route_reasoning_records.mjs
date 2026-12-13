@@ -1,4 +1,5 @@
 import test from 'node:test'
+import {readAllUi} from './_ui_sources.mjs'
 import assert from 'node:assert/strict'
 import {routeReasoningPlan} from '../ui/records_sync.mjs'
 import {readFileSync} from 'node:fs'
@@ -12,7 +13,7 @@ test('legacy records match both provider and model and never use actual turn con
   assert.deepEqual(routeReasoningPlan(d),{thinking:null,effort:null})
 })
 test('records replace two card fields without removing raw diagnostics',()=>{
-  const src=readFileSync(new URL('../ui/index.mjs',import.meta.url),'utf8')
+  const src=readAllUi()
   const route=src.slice(src.indexOf('  const routing=()=>h(Panel'),src.indexOf('  const recovery=()=>h(Panel'))
   assert.ok(route.includes('records.route.planned_thinking'))
   assert.ok(route.includes('records.route.planned_effort'))
@@ -20,7 +21,7 @@ test('records replace two card fields without removing raw diagnostics',()=>{
   assert.ok(route.includes('JSON.stringify(d,null,2)'))
 })
 test('route summary has exactly six facts even on fallback and legacy events; raw audit is intact',()=>{
-  const src=readFileSync(new URL('../ui/index.mjs',import.meta.url),'utf8')
+  const src=readAllUi()
   const route=src.slice(src.indexOf('  const routing=()=>h(Panel'),src.indexOf('  const recovery=()=>h(Panel'))
   const code=route.slice(route.indexOf('      const audit='),route.indexOf('      const percent='))
   const get=new Function('d','form','tr','resolveModel','resolveProvider','ms','recordNumber',code+'\nreturn facts')

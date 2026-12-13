@@ -7,6 +7,7 @@ import sys
 import time
 import types
 from pathlib import Path
+from tests._ui_sources import read_all_ui
 
 from backend.record_cache import RecordResponseCache
 
@@ -151,10 +152,10 @@ def test_status_cold_load_concurrent_requests_serialize(monkeypatch, tmp_path):
 
 
 def test_first_paint_does_not_eagerly_fetch_presets_or_redundant_diagnostics():
-    js = (Path(__file__).resolve().parents[1] / 'ui/index.mjs').read_text(encoding='utf8')
+    js = read_all_ui()
     assert "tab!=='providers'||presetsLoaded.current" in js
     assert "status&&!status.partial&&tab==='overview'&&!Array.isArray(status.diagnostics?.hourly)" in js
-    assert "else if(tab==='records')body=h(RecordsPage,{providers,data:ops,trace,records,work,loading:records===null,modeCatalog:mode.catalog||{},locale:uiLocale,onReload:reloadRecordsAfterClear})" in js
+    assert "else if(tab==='records')body=h(RecordsPage,{providers,data:ops,trace,records,work,loading:records===null&&!recordsError,error:recordsError,onRetry:loadDashboard,modeCatalog:mode.catalog||{},locale:uiLocale,onReload:reloadRecordsAfterClear})" in js
     assert "api('/records/quick')" in js
     assert "loadQuickRecords().catch(()=>{}).finally(()=>{" in js
     assert "if(active)loadDashboard().catch(()=>{})" in js

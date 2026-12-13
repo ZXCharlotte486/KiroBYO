@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from tests._ui_sources import read_all_ui
 import shutil
 
 import pytest
@@ -14,7 +15,7 @@ def test_real_dom_filechooser_and_invalid_zip_selection():
     if not exe:
         pytest.skip('Chromium not installed')
     root = Path(__file__).resolve().parents[1]
-    source = (root / 'ui/index.mjs').read_text(encoding='utf-8')
+    source = read_all_ui()
     picker = source[source.index('function PluginZipField('):source.index('function SettingsPage(')]
     css = (root / 'ui/styles.mjs').read_text(encoding='utf-8').split('export const CSS=`', 1)[1].rsplit('`', 1)[0]
     validator = (root / 'ui/plugin_zip_picker.mjs').read_text(encoding='utf-8').replace('export async function', 'async function')

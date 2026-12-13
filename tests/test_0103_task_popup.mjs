@@ -1,10 +1,12 @@
 import test from 'node:test'
+import {readAllUi} from './_ui_sources.mjs'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
-const src=readFileSync(new URL('../ui/index.mjs',import.meta.url),'utf8')
+const src=readAllUi()
+const common=readFileSync(new URL('../ui/ui_common.mjs',import.meta.url),'utf8')
 const css=readFileSync(new URL('../ui/styles.mjs',import.meta.url),'utf8')
 const workspace=readFileSync(new URL('../ui/workspace.mjs',import.meta.url),'utf8')
-const geometry=new Function(src.slice(src.indexOf('function taskSelectPlacement('),src.indexOf('function KSelect('))+'\nreturn taskSelectPlacement')()
+const geometry=new Function(common.slice(common.indexOf('function taskSelectPlacement('),common.indexOf('function KSelect('))+'\nreturn taskSelectPlacement')()
 const viewport={left:100,top:20,right:900,bottom:620}
 const anchor=(top,bottom,left=400,width=300)=>({top,bottom,left,right:left+width,width})
 test('schedule popup opens below when it fits and flips above when space is limited',()=>{
@@ -43,7 +45,7 @@ test('provider selection uses stable widths and an independent scroll overlay',(
 
 test('all app dropdowns use shared picker; picker buttons never submit a form',()=>{
  assert.doesNotMatch(src,/h\(['"]select['"]/)
- const component=src.slice(src.indexOf('function KSelect('),src.indexOf('function ProviderForm('))
+ const component=common.slice(common.indexOf('function KSelect('))
  assert.match(component,/h\('button',\{type:'button',key:String\(o.value\)/)
  assert.match(component,/h\('button',\{type:'button',ref:triggerRef/)
  assert.doesNotMatch(src,/function AccountAuthorization\(|\/accounts\/authorization/)

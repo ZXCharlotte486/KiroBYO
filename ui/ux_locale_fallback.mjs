@@ -65,6 +65,7 @@ export const WORKSPACE_COPY = Object.freeze({
     "sidebar.nav.tasks": "任务",
     "sidebar.nav.records": "记录",
     "sidebar.nav.settings": "设置",
+    "sidebar.nav.title": "管理",
     "sidebar.current_mode": "当前模式",
     "sidebar.runtime": "运行配置"
   },
@@ -91,6 +92,7 @@ export const WORKSPACE_COPY = Object.freeze({
     "sidebar.nav.tasks": "任務",
     "sidebar.nav.records": "記錄",
     "sidebar.nav.settings": "設定",
+    "sidebar.nav.title": "管理",
     "sidebar.current_mode": "目前模式",
     "sidebar.runtime": "執行設定"
   },
@@ -117,6 +119,7 @@ export const WORKSPACE_COPY = Object.freeze({
     "sidebar.nav.tasks": "Tasks",
     "sidebar.nav.records": "Records",
     "sidebar.nav.settings": "Settings",
+    "sidebar.nav.title": "Management",
     "sidebar.current_mode": "Current mode",
     "sidebar.runtime": "Runtime"
   },
@@ -143,6 +146,7 @@ export const WORKSPACE_COPY = Object.freeze({
     "sidebar.nav.tasks": "タスク",
     "sidebar.nav.records": "記録",
     "sidebar.nav.settings": "設定",
+    "sidebar.nav.title": "管理",
     "sidebar.current_mode": "現在のモード",
     "sidebar.runtime": "実行設定"
   },
@@ -169,6 +173,7 @@ export const WORKSPACE_COPY = Object.freeze({
     "sidebar.nav.tasks": "작업",
     "sidebar.nav.records": "기록",
     "sidebar.nav.settings": "설정",
+    "sidebar.nav.title": "관리",
     "sidebar.current_mode": "현재 모드",
     "sidebar.runtime": "실행 설정"
   }

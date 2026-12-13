@@ -2,20 +2,28 @@
 
 ## 0.12.0 · 三模式、十一形态（开发候选）
 
-Gaia 1.0.0 是与 Tiga / Dyna 平级的可选 JSON-only 策略包；不再是研究、自我进化或治理插件。Core 五类十四模块保持，Tiga/Dyna 1.0.0 策略内容保持不变（仅版本号统一）。Gaia 的目标是整体系统能力互补、协调、交接和验收；V1→V2→SV→SSV 扩大协作策略和验证深度，不增加权限、也不保证每项任务的性能单调提升。
+Gaia 1.0.0 是与 Tiga / Dyna 平级的可选 JSON-only 策略包；不再是研究、自我进化或治理插件（RSI 私有执行已移除）。三个插件版本统一为 1.0.0。十一形态 = Tiga 四形态（`sky/multi/power/glitter`）+ Dyna 三形态（`miracle/flash/strong`）+ Gaia 四形态（`V1/V2/SV/SSV`）。Core 五类十四模块保持，Tiga/Dyna 策略内容不变（仅版本号统一）。Gaia 的目标是整体系统能力互补、协调、交接和验收；V1→V2→SV→SSV 扩大协作策略和验证深度，不增加权限、也不保证每项任务的性能单调提升。
 
-| 形态 | 工程特色 | 质量/速度/经济 | Agent/并行上限 |
+下表为 Gaia 四形态：
+
+| Gaia 形态 | 工程特色 | 质量/速度/经济 | Agent/并行上限 |
 |---|---|---|---|
 | V1 | 现实与务实：可用能力、最小可靠闭环 | 0.44/0.26/0.30 | 2/1 |
 | V2 | 互补与协调：能力匹配、信息交接 | 0.50/0.20/0.30 | 4/2 |
 | SV | 统筹与实现：依赖、状态、验收 | 0.63/0.15/0.22 | 5/3 |
 | SSV | 融合与共创：多方证据、合成、交付验证 | 0.76/0.09/0.15 | 6/4 |
 
-四形态具备独立的选模补充评分、AI 决策边界、推理与协作策略；原生能力优先且按需使用 Tool/Format/Crew。所有工具仍按 Crew 白名单、审批、沙箱和绑定检查执行。宿主已有编排时，不启动影子 Worker/Reviewer。轻任务不强制协作。用户指定专业工具、模型硬锁、商业限制保持不变。
+十一形态具备独立的选模补充评分、AI 决策边界、推理与协作策略；原生能力优先且按需使用 Tool/Format/Crew。所有工具仍按 Crew 白名单、审批、沙箱和绑定检查执行。宿主已有编排时，不启动影子 Worker/Reviewer。轻任务不强制协作。用户指定专业工具、模型硬锁保持不变。
 
-旧 Gaia×RSI 私有执行器、研究 API、专用工具、动态策略覆盖、观测写入、研究界面与运行脚本从本构建移除。历史记录中兼容字段保留为空或原有历史值，旧数据不会自动删除。请在升级前通过 Crew 日程界面停用曾配置的旧研究任务（若有）；安装 Core 0.12.0 后在模式页导入新 Gaia.zip。旧私有 Gaia ZIP 不兼容，新包只含 manifest.json 和 policy.json。此前研究数据及旧源码仅留在用户原有备份，不参与本次路由。完整真实 API、Windows、全部宿主原生后台及实际质量收益仍待验收。
+本版关键行为（与源码一致）：
 
-以下早期契约中的研究插件描述已退役；安全约束不变。
+- **显示名 = 调用 ID**：模型选择器显示名原样等于实际调用的模型 ID；同名 / 归一化冲突以独立资源键或稳定派生 ID 区分，上游 wire model ID、供应商分组、配色、能力和计费独立不变。
+- **后台形态对所有来源放开**：`provider_products.py` 的 `COMMERCIAL_SCOPE_ENFORCED = False` 时，非交互计划端点不再被拦截（旧版只允许对话 / 协作来源）；设为 `True` 可恢复旧限制。认证、端点校验、配额准入与传输保护仍在各自层执行。
+- **每轮 token 硬上限默认 800 万**：`runtime/turn_token_budget.py` 的 `DEFAULT_HARD_LIMIT = 8_000_000`，作为跑飞兜底，可用 `turn_token_hard_limit` 偏好覆盖。
+
+旧 Gaia 的 RSI 私有执行器、研究 API、专用工具、动态策略覆盖、观测写入、研究界面与运行脚本已从本构建移除。历史记录中兼容字段保留为空或原有历史值，旧数据不会自动删除。请在升级前通过 Crew 日程界面停用曾配置的旧研究任务（若有）；安装 Core 0.12.0 后在模式页导入新 Gaia.zip。旧私有 Gaia ZIP 不兼容，新包只含 manifest.json 和 policy.json。此前研究数据及旧源码仅留在用户原有备份，不参与本次路由。完整真实 API、Windows、全部宿主原生后台及实际质量收益仍待验收。
+
+> 术语说明：本文件下方的分节契约与各历史阶段段落为**原样保留的工程记录**，其中"七形态"、"Tiga/Dyna 0.5.0"、"Gaia × RSI"等是当时的原始措辞。当前体系以上文 0.12.0 条目为准：**十一形态**、插件版本**统一 1.0.0**、Gaia 为 **JSON-only 策略包（非 RSI）**。第 5 节"Gaia × RSI 私有研究治理"描述的研究执行器在 0.12.0 已退役，仅作历史边界保留；安全约束不变。
 
 
 适用基线：0.11.1（Crew 0.15.0-rc.6）。此文合并原开发参考与历史阶段说明，供维护者查阅，不是新功能或验收报告。具体行为以源码、策略 JSON、当前测试和[发布审计](../../CHANGELOG.md)为准。原 24 条不可变规则见 [ARCHITECTURE.md](ARCHITECTURE.md)。
@@ -24,7 +32,7 @@ Gaia 1.0.0 是与 Tiga / Dyna 平级的可选 JSON-only 策略包；不再是研
 
 - Cardinal System 是统一入口；Scheduler、Runtime 是内部职责而非独立服务。Python 保持生产内核，原生计算实验不在主源码。TS 源及提交的 MJS 产物必须同步验证。
 - Crew 保有身份、工作空间、记忆、工具审批、原生 Worker/Conductor、跨会话编排及宿主配置所有权。BYO 不复制宿主服务、不绕过权限、不凭界面配置宣称会话已握手。
-- BYOM、Format Module、Tool Module 默认集成于 Core，独立维护源码位于 `src/kiro_byo/cardinal_modules/`。Tiga、Dyna 是策略插件；Gaia × RSI 私有且可选。各模块的实际目录、依赖及边界见 [架构图](../../docs/Cardinal_System_Architecture.html)、`scripts/verify_layers.py` 与 `cardinal_module_manifest.json`。保持兼容接口和冻结测试向量。
+- BYOM、Format Module、Tool Module 默认集成于 Core，独立维护源码位于 `src/kiro_byo/cardinal_modules/`。Tiga、Dyna、Gaia 是三个平级可选策略插件（Gaia 已不含 RSI 私有执行）。各模块的实际目录、依赖及边界见 [Cardinal 分类](CARDINAL_CLASSIFICATION_110.md)、`scripts/verify_layers.py` 与 `cardinal_module_manifest.json`。保持兼容接口和冻结测试向量。
 - 调度、准入、资源预算及回执使用原有状态与锁。可选只读 Worker 不能耗尽 Lead 与必要复核的保护预算；连接冷却、取消、Steering、隐私、硬锁与权限优先。仅在现有安全恢复边界允许交接；不可重放已产生副作用的动作，不因优化而增加重试。`ScheduleRequestV1`、`WorkerConnectionRequestV2`、`WorkerRetryRequestV3` 等冻结 schema 和历史记录字段不得任意改写。本机摘要不是签名、质量证明或计费证据。
 
 ## 2. 七形态与决策

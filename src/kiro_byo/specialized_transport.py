@@ -24,7 +24,11 @@ from .models.connection_health import connection_health, specialist_health_scope
 from .providers.base import ProviderError, ProviderTimeoutError, ProviderTransportError
 from .providers.http_sse import provider_http_failure, safe_request_url, _close_response, open_observed_specialist_request
 from .providers.admission import provider_admission, LocalAdmissionError, LocalAdmissionInterrupted
-from .provider_products import commercial_execution_rejection, interactive_plan_endpoint
+from .provider_products import (
+    COMMERCIAL_SCOPE_ENFORCED,
+    commercial_execution_rejection,
+    interactive_plan_endpoint,
+)
 
 
 # Crew control-plane fence scoped to one authorized tool invocation. No
@@ -128,7 +132,8 @@ def _specialist_admission(provider: ProviderSpec | None, *, request: urllib.requ
     """
     if request.get_method() not in {"GET", "HEAD"}:
         refusal = (commercial_execution_rejection(provider, "unspecified", request_url=request.full_url)
-                   if provider is not None else interactive_plan_endpoint(request.full_url))
+                   if provider is not None
+                   else (interactive_plan_endpoint(request.full_url) if COMMERCIAL_SCOPE_ENFORCED else ""))
         if refusal:
             raise error_type(f"{label} commercial execution not authorized for an unclassified specialist request")
     scoped_interrupt = specialist_interrupt_scope.get()

@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import secrets
+import sys
 import threading
 import urllib.parse
 import webbrowser
@@ -483,8 +484,12 @@ class _Handler(BaseHTTPRequestHandler):
             if provider_id is None:
                 self._json(HTTPStatus.NOT_FOUND, {"error": "not found"})
                 return
-            delete_provider(provider_id, store=self.server.credential_store)
-            self._json(HTTPStatus.OK, {"deleted": provider_id})
+            warnings = []
+            delete_provider(provider_id, store=self.server.credential_store, warnings=warnings)
+            payload = {"deleted": provider_id}
+            if warnings:
+                payload["warnings"] = warnings
+            self._json(HTTPStatus.OK, payload)
         except (ConfigError, CredentialStoreError) as exc:
             self._json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
 
@@ -875,6 +880,11 @@ load();loadAccounts();
 
 
 def serve_ui(*, port: int = 8765, open_browser: bool = True, store: CredentialStore | None = None) -> None:
+    print(
+        "DEPRECATED: the standalone `kiro-byo ui` page is deprecated; use the /kiro-byo page inside KiroCrew instead.",
+        file=sys.stderr,
+        flush=True,
+    )
     store = store or default_credential_store()
     token = secrets.token_urlsafe(24)
     server = _ManagementServer(("127.0.0.1", int(port)), store, token)

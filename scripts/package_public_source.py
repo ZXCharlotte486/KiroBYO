@@ -21,7 +21,9 @@ ROOT_FILES = ('README.md', 'CHANGELOG.md', 'SECURITY.md', '.gitignore',
 OPTIONAL_ROOT_FILES = ('LICENSE',)
 PUBLIC_DOC_FILES = (
     'docs/BYO十一形态选择全总结.md',
-    'docs/Cardinal_System_Architecture.html',
+    'docs/BYO_Eleven_Forms_Selection_Summary.md',
+    'docs/BYO已知问题与限制.md',
+    'docs/BYO_Known_Issues_and_Limitations.md',
 )
 
 

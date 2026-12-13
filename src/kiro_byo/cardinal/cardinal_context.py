@@ -9,6 +9,7 @@ from __future__ import annotations
 from typing import Any
 
 from .context_budget import SUMMARY_PREFIX
+from .wire_limits import apply_tool_result_limits, configured_tool_result_limit
 from ..config import read_raw_config, normalize_context_limit, effective_context_window
 from ..models.deployment_binding import continuation_binding
 from ..providers.transport_binding import _effective_provider
@@ -53,7 +54,9 @@ def messages_for_provider(messages: list[dict[str, Any]], provider: Any, model: 
             if not matches:
                 copied.pop("_kiro_provider_context", None)
         out.append(copied)
-    return repair_tool_result_gaps(out)
+    repaired = repair_tool_result_gaps(out)
+    limited, _ = apply_tool_result_limits(repaired, configured_tool_result_limit())
+    return limited
 
 
 def configured_context_limit() -> int | None:

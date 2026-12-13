@@ -6,6 +6,7 @@ Crew11's HTML guard injection path. A removed asset must fail closed.
 from __future__ import annotations
 
 import hashlib
+import json
 from importlib.resources import files
 from pathlib import Path
 from unittest.mock import patch
@@ -13,6 +14,7 @@ from unittest.mock import patch
 import pytest
 
 from kiro_byo.host import crew_dashboard_patch as guard
+from kiro_byo.paths import use_app_home
 
 _LABELS = {
     "kiro-byo-type:tiga:sky": {"full": "Tiga · Sky", "type": "Sky Type", "group": "形态"},
@@ -37,11 +39,19 @@ def test_legacy_guard_asset_is_a_separate_packaged_js_resource():
         assert template.count(marker) == 1
 
 
-def test_legacy_guard_renders_bit_for_bit_like_frozen_baseline():
-    assert _sha(guard._label_script({})) == _BASELINE["empty"]
-    assert _sha(guard._label_script(_LABELS)) == _BASELINE["labels"]
-    assert _sha(guard.guard_block({})) == _BASELINE["block_empty"]
-    assert _sha(guard.guard_block(_LABELS)) == _BASELINE["block_labels"]
+def test_legacy_guard_renders_bit_for_bit_like_frozen_baseline(tmp_path: Path):
+    # The guard's host captions are locale-resolved; the frozen baseline is the
+    # zh-CN rendering. Pin the locale so the hash does not depend on the
+    # developer machine's ambient UI preference.
+    (tmp_path / "config").mkdir()
+    (tmp_path / "config" / "providers.json").write_text(
+        json.dumps({"preferences": {"ui_language": "zh-CN"}}), encoding="utf-8"
+    )
+    with use_app_home(tmp_path):
+        assert _sha(guard._label_script({})) == _BASELINE["empty"]
+        assert _sha(guard._label_script(_LABELS)) == _BASELINE["labels"]
+        assert _sha(guard.guard_block({})) == _BASELINE["block_empty"]
+        assert _sha(guard.guard_block(_LABELS)) == _BASELINE["block_labels"]
 
 
 def test_missing_guard_asset_fails_closed(tmp_path: Path):

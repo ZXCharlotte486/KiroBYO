@@ -4,11 +4,17 @@ from unittest.mock import Mock
 import pytest
 from kiro_byo.host.crew_session_options import CrewSessionOptions
 from kiro_byo.host.crew_workload import commercial_turn_purpose
+from kiro_byo import provider_products
 from kiro_byo.provider_products import commercial_execution_rejection
 from kiro_byo.providers.admission import admitted_dispatch, registry_admission
 from kiro_byo.providers.base import ProviderError
 from kiro_byo.resource_contracts import ProviderSpec
 from kiro_byo.cardinal import form_decision
+
+
+@pytest.fixture(autouse=True)
+def enforce_commercial_scope(monkeypatch):
+    monkeypatch.setattr(provider_products, "COMMERCIAL_SCOPE_ENFORCED", True)
 
 
 def session(channel='dashboard', **kw):

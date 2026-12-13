@@ -11,7 +11,7 @@ from importlib.util import resolve_name
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-LAYERS = frozenset({"acp", "cardinal", "host", "runtime", "session", "models", "diagnostics"})
+LAYERS = frozenset({"acp", "cardinal", "host", "runtime", "session", "models", "diagnostics", "platform"})
 ROOT_MODULES = frozenset(['__init__', '__main__', 'adaptive_routing', 'agent_projection', 'bailian_contract', 'bootstrap_patch', 'capabilities', 'cli', 'code_intelligence', 'config', 'credential_store', 'crew_document_read', 'data_encoding', 'errors', 'host_acp_evidence', 'i18n', 'knowledge_language_guard', 'learned_tiers', 'mode_lifecycle', 'mode_plugin_install', 'mode_registry', 'native_local_metadata', 'native_specs', 'native_tools', 'paths', 'plugin_archive_names', 'policy_packs', 'presentation_language', 'process_isolation', 'process_manager', 'process_role', 'protocol', 'provider_catalog', 'provider_products', 'resource_contracts', 'sandbox', 'secure_http', 'specialist_contracts', 'specialist_router', 'specialist_tool_evidence', 'specialized_audio', 'specialized_images', 'specialized_media', 'specialized_media_reference', 'specialized_retrieval', 'specialized_speech', 'specialized_structured', 'specialized_text', 'specialized_transport', 'specialized_video', 'specialized_vision', 'state_io', 'stream_text', 'tool_center', 'web_read', 'web_tools', 'web_ui'])
 FUNCTIONAL_MODULES = frozenset({"accounts"})
 ENTRY = ("accounts/service.py", "acp/acp_adapter.py", "acp/acp_server.py", "cardinal/system.py", "runtime/turn_runner.py", "runtime/agent_loop.py", "host/integration_manager.py")

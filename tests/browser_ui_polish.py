@@ -4,12 +4,13 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 ROOT=Path(__file__).resolve().parents[1]
 JS=r'''
-import {readFileSync} from 'node:fs';
+import {readFileSync,readdirSync} from 'node:fs';
 import {CSS} from './ui/styles.mjs';
 import {WORKSPACE_CSS} from './ui/workspace.mjs';
 import {accountView} from './ui/account_view.mjs';
 import {enabledModelCount} from './ui/model_display.mjs';
-const src=readFileSync('./ui/index.mjs','utf8');
+function readAllUi(){const dir='./ui';return readdirSync(dir).filter(f=>f.endsWith('.mjs')).sort().map(f=>readFileSync(dir+'/'+f,'utf8')).join('');}
+const src=readAllUi();
 const dict=JSON.parse(readFileSync('./src/kiro_byo/locales/zh-CN.json','utf8'));
 const tr=(k,v={})=>String(dict[k]??k).replace(/\{(v\d+)\}/g,(_,key)=>v[key]??'');
 const Fragment=Symbol('Fragment');

@@ -1,12 +1,15 @@
 import test from 'node:test'
+import {readAllUi} from './_ui_sources.mjs'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {WORKSPACE_CSS} from '../ui/workspace.mjs'
 import {modelUsageSegments} from '../ui/mode_switch.mjs'
-const ui=readFileSync(new URL('../ui/index.mjs',import.meta.url),'utf8')
+const ui=readAllUi()
+const modesPage=readFileSync(new URL('../ui/modes_page.mjs',import.meta.url),'utf8')
+const tasksPage=readFileSync(new URL('../ui/tasks_page.mjs',import.meta.url),'utf8')
 test('brand subline spans available rail and mode description has natural height',()=>{
   assert.match(WORKSPACE_CSS,/\.ka-side \.ka-brand-copy small\{grid-column:1\/-1;white-space:normal;overflow:visible;text-overflow:clip/)
-  assert.match(WORKSPACE_CSS,/\.ka-side-config-desc\{display:block;height:auto;max-height:none;overflow:visible/)
+  assert.match(WORKSPACE_CSS,/\.ka-side-config-desc\{[^}]*display:block;[^}]*height:auto;[^}]*max-height:none;[^}]*overflow:visible/)
   assert.match(WORKSPACE_CSS,/\.ka-side-config\{margin:0;padding:14px 12px;flex:0 0 auto/)
   assert.doesNotMatch(WORKSPACE_CSS,/ka-side-config-desc\{[^}]*-webkit-line-clamp:[23]/)
 })
@@ -23,7 +26,7 @@ test('ring renders only complete real distributions with unchanged percentages',
 })
 
 test('mode saves stay silent while failure and host sync notices remain visible',()=>{
-  const modes=ui.slice(ui.indexOf('function ModesPage('),ui.indexOf('function AccountsPage('))
+  const modes=modesPage
   assert.doesNotMatch(modes,/mode\.save_pending/)
   assert.match(modes,/className:'ka-mode-feedback'/)
   assert.match(ui,/className:'ka-page-actions'\},headerNotice\?h\(HeaderNotice/)
@@ -46,17 +49,17 @@ test('raw route data has a bounded scroll region and all request cells share gut
 })
 
 test('mode summary is outside scrolling report and selected nav icon is circular',()=>{
-  const modes=ui.slice(ui.indexOf('function ModesPage('),ui.indexOf('function AccountsPage('))
+  const modes=modesPage
   assert.ok(modes.indexOf("className:'ka-mode-usage-summary'")<modes.indexOf("className:'ka-scroll ka-mode-usage-scroll'"))
   assert.equal(modes.split("className:'ka-scroll ka-mode-usage-scroll'").length,2)
   assert.equal(modes.split("className:'ka-mode-feedback'").length,2)
-  assert.match(WORKSPACE_CSS,/ka-navbtn \.ka-ic\{box-sizing:border-box;width:22px;height:22px;flex:0 0 22px;border:0;border-radius:50%/)
+  assert.match(WORKSPACE_CSS,/ka-navbtn \.ka-ic\{[^}]*box-sizing:border-box;[^}]*width:22px;[^}]*height:22px;[^}]*flex:0 0 22px;[^}]*border:0;[^}]*border-radius:50%/)
   assert.match(WORKSPACE_CSS,/ka-navbtn.on \.ka-nav-ring\{visibility:visible/)
   assert.match(ui,/className:'ka-nav-ring',cx:11,cy:11,r:10.5/)
 })
 
 test('task configuration cards align content at the top without duplicated resolved row',()=>{
-  const task=ui.slice(ui.indexOf('function TasksPage('),ui.indexOf('function VideoJobRecords('))
+  const task=tasksPage
   assert.ok(task.includes('task_decision.title'))
   assert.doesNotMatch(task,/ka-task-background-resolved|task_console\.crew_resolved|resolvedBackground/)
   assert.match(task,/onChange:saveDecision/)

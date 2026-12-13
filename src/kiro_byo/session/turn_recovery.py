@@ -8,6 +8,124 @@ from ..session.tool_transcript_repair import MISSING_TOOL_RESULT, missing_tail_t
 from .steering import consume_queued_steers, rollback_injected_steers, confirm_injected_steers
 from ..errors import DurableCheckpointError
 
+_SIDE_EFFECT_NONE = "none"
+_SIDE_EFFECT_POSSIBLE = "possible"
+_SIDE_EFFECT_UNKNOWN = "unknown"
+_RESOLVED = "resolved"
+_UNRESOLVED = "unresolved"
+
+
+def _unknown_receipt() -> dict[str, Any]:
+    return {
+        "side_effect_risk": _SIDE_EFFECT_UNKNOWN,
+        "completed_tool_ids": [],
+        "pending_tool_ids": [],
+    }
+
+
+def no_side_effect_receipt() -> dict[str, Any]:
+    """Receipt for a cancelled turn that provably admitted no tools."""
+    return {
+        "side_effect_risk": _SIDE_EFFECT_NONE,
+        "completed_tool_ids": [],
+        "pending_tool_ids": [],
+    }
+
+
+def _current_turn_start(session: Any, message_count: int) -> int | None:
+    """Return the current turn's transcript anchor, or None if unverifiable."""
+    events = getattr(session, "events", None)
+    if not isinstance(events, list):
+        return None
+    for event in reversed(events):
+        if not isinstance(event, dict) or event.get("type") != "turn/start":
+            continue
+        data = event.get("data")
+        start = data.get("history_start") if isinstance(data, dict) else None
+        if isinstance(start, bool) or not isinstance(start, int):
+            return None
+        return start if 0 <= start <= message_count else None
+    return None
+
+
+def _scan_turn_tool_effects(messages: list[Any]) -> dict[str, Any] | None:
+    """Attribute real tool results to calls in one turn; None means ambiguous."""
+    call_ids: list[str] = []
+    resolution: dict[str, str] = {}
+    for message in messages:
+        if not isinstance(message, dict):
+            return None
+        role = message.get("role")
+        if role == "assistant":
+            calls = message.get("tool_calls")
+            if calls is None:
+                continue
+            if not isinstance(calls, list):
+                return None
+            for call in calls:
+                call_id = call.get("id") if isinstance(call, dict) else None
+                if not isinstance(call_id, str) or not call_id or call_id in resolution:
+                    # Duplicate/missing ids make result attribution ambiguous.
+                    return None
+                call_ids.append(call_id)
+                resolution[call_id] = _UNRESOLVED
+        elif role == "tool":
+            call_id = message.get("tool_call_id")
+            if not isinstance(call_id, str) or call_id not in resolution:
+                return None
+            if resolution[call_id] != _UNRESOLVED:
+                # A second result for one call cannot be attributed safely.
+                return None
+            resolution[call_id] = (
+                _SIDE_EFFECT_UNKNOWN
+                if message.get("content") == MISSING_TOOL_RESULT
+                else _RESOLVED
+            )
+    if not call_ids:
+        return no_side_effect_receipt()
+    completed = [call_id for call_id in call_ids if resolution[call_id] == _RESOLVED]
+    pending = [call_id for call_id in call_ids if resolution[call_id] != _RESOLVED]
+    return {
+        "side_effect_risk": _SIDE_EFFECT_UNKNOWN if pending else _SIDE_EFFECT_POSSIBLE,
+        "completed_tool_ids": completed,
+        "pending_tool_ids": pending,
+    }
+
+
+def cancellation_side_effect_receipt(
+    session: Any,
+    *,
+    history_start: int | None = None,
+    risk_seen: bool = False,
+) -> dict[str, Any]:
+    """Describe tool effects a cancelled/interrupted turn may already have had.
+
+    Fail-closed: a corrupt or unattributable transcript reports ``unknown``
+    with empty id lists rather than guessing. ``risk_seen`` is the loop's own
+    conservative flag; if it fired but the transcript shows no calls (for
+    example a partial batch was never written), the receipt is still
+    ``unknown``. Read-only and idempotent, so repeated cancels agree.
+    """
+    try:
+        messages = getattr(session, "messages", None)
+        if not isinstance(messages, list):
+            return _unknown_receipt()
+        start = history_start
+        if start is None:
+            start = _current_turn_start(session, len(messages))
+        if isinstance(start, bool) or not isinstance(start, int) or not 0 <= start <= len(messages):
+            return _unknown_receipt()
+        receipt = _scan_turn_tool_effects(messages[start:])
+        if receipt is None:
+            return _unknown_receipt()
+        if risk_seen and receipt["side_effect_risk"] == _SIDE_EFFECT_NONE:
+            return {**receipt, "side_effect_risk": _SIDE_EFFECT_UNKNOWN}
+        return receipt
+    except Exception:
+        # Restored snapshots are untrusted input; never leak a shape error
+        # into terminal response construction.
+        return _unknown_receipt()
+
 
 class TurnRecoveryMixin:
     @staticmethod

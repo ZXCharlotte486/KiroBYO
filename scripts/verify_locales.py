@@ -115,12 +115,15 @@ def verify_app_zip(zip_path: Path, locale_data: dict[str, dict[str, str]]) -> li
                 continue
             if data != locale_data[language]:
                 issues.append(f"App ZIP {language}: differs from current source resource")
-        if not any(name.endswith("/ui/index.mjs") for name in members):
-            issues.append("App ZIP is missing ui/index.mjs")
-        else:
-            name = next(name for name in members if name.endswith("/ui/index.mjs"))
-            if archive.read(name) != (ROOT / "ui" / "index.mjs").read_bytes():
-                issues.append("App ZIP ui/index.mjs differs from current source")
+        # After the index.mjs modularisation the UI is several files; every
+        # committed ui/*.mjs must be present and byte-identical in the App ZIP.
+        for local in sorted((ROOT / "ui").glob("*.mjs")):
+            suffix = "/ui/" + local.name
+            matches = [name for name in members if name.endswith(suffix)]
+            if len(matches) != 1:
+                issues.append(f"App ZIP expected one {suffix}, found {len(matches)}")
+            elif archive.read(matches[0]) != local.read_bytes():
+                issues.append(f"App ZIP {suffix} differs from current source")
     return issues
 
 

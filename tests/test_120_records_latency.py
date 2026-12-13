@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from tests._ui_sources import read_all_ui
 
 from kiro_byo.paths import use_app_home
 from kiro_byo.diagnostics import record_center
@@ -127,7 +128,7 @@ def test_overlap_does_not_publish_false_stable_generation(tmp_path, monkeypatch)
 
 
 def test_records_ui_uses_only_one_heavy_snapshot_when_open():
-    ui = (Path(__file__).resolve().parents[1] / 'ui/index.mjs').read_text(encoding='utf-8')
+    ui = read_all_ui()
     assert "api('/records/dashboard?limit=100')" in ui
     assert "api('/records/revision')" in ui
     assert "if(tab==='records'){loadRecords()" not in ui

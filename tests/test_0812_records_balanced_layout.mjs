@@ -1,7 +1,8 @@
 import test from 'node:test'
+import {readAllUi} from './_ui_sources.mjs'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
-const src=readFileSync(new URL('../ui/index.mjs',import.meta.url),'utf8')
+const src=readAllUi()
 const css=readFileSync(new URL('../ui/styles.mjs',import.meta.url),'utf8')
 const page=src.slice(src.indexOf('function RecordsPage('),src.indexOf('function PluginZipField('))
 const table=page.slice(page.indexOf('  const requests='),page.indexOf('  const routing='))

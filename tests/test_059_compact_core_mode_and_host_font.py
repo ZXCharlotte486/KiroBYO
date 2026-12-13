@@ -10,6 +10,7 @@ import pytest
 from kiro_byo.acp.acp_server import AcpServer
 from kiro_byo.config import KiroByoConfig, ModelSpec, ProviderSpec
 from kiro_byo.host import crew_patch_common, crew_slot_patch, crew_current_patch
+from tests._ui_sources import read_all_ui
 
 ROOT = Path(__file__).resolve().parents[1]
 UI = ROOT / 'ui/index.mjs'
@@ -55,9 +56,9 @@ def test_host_font_is_inherited_without_changing_weight_or_colors():
 
 @pytest.mark.skipif(shutil.which('node') is None, reason='Node is needed for UI functional smoke')
 def test_overview_shows_compact_ready_and_dash_for_core_but_tiga_label_for_tiga():
-    source = UI.read_text(encoding='utf-8')
+    source = read_all_ui()
     start = source.index('function OverviewPage({status,ops,onNavigate,verificationError,onRetry}){')
-    end = source.index('\nfunction ProvidersPage(', start)
+    end = source.index('\nexport {OverviewPage}', start)
     fn = source[start:end]
     js = r'''
 const vm=require('node:vm');
