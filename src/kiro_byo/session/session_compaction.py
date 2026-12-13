@@ -197,13 +197,21 @@ class SessionCompactionMixin:
 
         The session event log remains the durable source of truth.
         """
-        if not session.messages:
+        # Read one immutable snapshot under the state lock. The summary is
+        # generated from this snapshot only; the commit path verifies the live
+        # transcript row identities are unchanged before replacing it. Nothing
+        # here recomputes or caches a context budget: ``model.context_window``
+        # is resolved by the caller on every invocation (restore/model switch
+        # included) and ``configured_context_limit`` is read afresh below.
+        with session.state_lock:
+            messages_snapshot = list(session.messages)
+        if not messages_snapshot:
             return ""
 
         limit = CardinalSystem.configured_context_limit()
         if limit is not None:
             model = replace(model, context_window=CardinalSystem.effective_context_window(model.context_window, limit))
-        prefix, retained_tail = _compaction_partition(session.messages)
+        prefix, retained_tail = _compaction_partition(messages_snapshot)
         messages = CardinalSystem.project_messages(prefix, options_for(session))
         transcript = _compaction_transcript(messages)
 
@@ -283,16 +291,23 @@ class SessionCompactionMixin:
 
         # A successful response must actually free meaningful headroom on
         # long histories. Keep the original event projection on failure.
-        if _token_estimate(session.messages) >= 4096:
+        if _token_estimate(messages_snapshot) >= 4096:
             projected_size = _token_estimate([{"role": "user", "content": SUMMARY_PREFIX + summary}, *retained_tail])
-            if projected_size >= _token_estimate(session.messages) * 0.9:
+            if projected_size >= _token_estimate(messages_snapshot) * 0.9:
                 raise ContextBudgetExceeded("Compaction did not free enough context; original transcript retained.")
 
         if commit:
-            # Direct callers retain legacy commit semantics; ACP saves atomically.
+            # Direct callers retain legacy commit semantics (the caller owns
+            # persistence). The replacement is still transactional in memory:
+            # a failure must not leave a half-rewritten transcript behind.
             with session.state_lock:
-                _commit_compaction(session, summary, retained_tail)
-                session.updated_at = time.time()
+                previous = (list(session.messages), list(session.events), session.updated_at)
+                try:
+                    _commit_compaction(session, summary, retained_tail)
+                    session.updated_at = time.time()
+                except BaseException:
+                    session.messages[:], session.events[:], session.updated_at = previous
+                    raise
         return summary
 
     def _emit_summarization_info(
@@ -365,19 +380,36 @@ class SessionCompactionMixin:
         finally:
             session.turn_lock.release()
 
-    def _persist_compacted_summary(self, session: Session, summary: str) -> None:
-        """Fence the summary projection and disk write; roll back on failure."""
+    def _persist_compacted_summary(
+        self, session: Session, summary: str, *,
+        expected_row_ids: tuple[int, ...] | None = None,
+    ) -> None:
+        """Fence the summary projection and disk write; roll back on failure.
+
+        The rollback covers *all* exit paths, including a BaseException such
+        as KeyboardInterrupt/SystemExit, so a killed compaction can never leave
+        a half-summarized transcript in memory. If the staging snapshot no
+        longer matches the live transcript, fail closed and keep the original
+        history rather than committing a summary for a different prefix.
+        """
         with session.state_lock:
             previous = (list(session.messages), list(session.events), session.updated_at)
             try:
                 if session.cancel_event.is_set():
                     raise ProviderInterrupted("")
+                if (expected_row_ids is not None
+                        and tuple(id(row) for row in session.messages) != expected_row_ids):
+                    raise ProviderError("session transcript changed during compaction; original retained")
                 _, retained_tail = _compaction_partition(session.messages)
                 _commit_compaction(session, summary, retained_tail)
                 session.updated_at = time.time()
+                # Cancellation observed after the in-memory rewrite must not
+                # be persisted as a completed compaction.
+                if session.cancel_event.is_set():
+                    raise ProviderInterrupted("")
                 if not self._persist_session(session):
                     raise OSError("compaction session persistence failed")
-            except Exception:
+            except BaseException:
                 session.messages[:], session.events[:], session.updated_at = previous
                 raise
 
@@ -396,16 +428,29 @@ class SessionCompactionMixin:
         # Only transcript estimates: the next full provider request includes
         # system instructions, tools and possible Crew reinjection. Do not
         # send these estimates as authoritative ACP usage_update counters.
-        before = _token_estimate(session.messages)
+        with session.state_lock:
+            before_snapshot = list(session.messages)
+            expected_row_ids = tuple(id(row) for row in before_snapshot)
+        before = _token_estimate(before_snapshot)
         try:
             summary = self._compact_session(session, provider, model, preserve_context, commit=False)
-            self._persist_compacted_summary(session, summary)
+            self._persist_compacted_summary(
+                session, summary, expected_row_ids=expected_row_ids,
+            )
         except ProviderInterrupted:
             self._emit_summarization_info(session, "summarization_failed", detail="cancelled")
             return None, "cancelled"
         except (ConfigError, ProviderError, OSError, SessionBusyError) as exc:
             self._emit_summarization_info(session, "summarization_failed", detail=str(exc))
             return None, str(exc)
+        except Exception as exc:
+            # Unexpected staging faults must still settle lifecycle and leave
+            # the original transcript in place (the commit path rolled back).
+            self._emit_summarization_info(
+                session, "summarization_failed",
+                detail=f"{type(exc).__name__}: {exc}",
+            )
+            return None, f"{type(exc).__name__}: {exc}"
         self._emit_summarization_info(session, "summarization_completed", summary=summary)
         if hasattr(self, "_runtime_event"):
             self._runtime_event("context.compaction.committed", session, data={
