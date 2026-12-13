@@ -89,7 +89,7 @@ from .acp_dispatch import ACP_REQUEST_HANDLERS
 from .acp_collaboration_dispatch import AcpCollaborationDispatchMixin
 from .acp_worker import AcpAgentCatalog
 from .acp_wire_output import AcpWireOutputMixin, OutboundTransportError
-from .acp_errors import classify_exception, error_message, sanitized_error_site
+from .acp_errors import INVALID_PARAMS, classify_exception, error_message, sanitized_error_site
 from ..runtime.workspace_manager import WorkspaceError, WorkspaceManager
 from .acp_conformance import conformance_report
 from ..cardinal.recovery_policy import RecoveryPolicy
@@ -106,6 +106,12 @@ ECHO_MODELS: tuple[tuple[str, str], ...] = (
     (MODEL_ECHO, "Kiro BYO Echo"),
     (MODEL_UPPER, "Kiro BYO Echo (uppercase)"),
 )
+
+# Stable, content-free reasons for selection governance failures. These are
+# diagnostics, never authorization: selection_kind/source remain authoritative.
+MODEL_UNAVAILABLE = "model_unavailable"
+MODEL_EXCLUDED_FOR_CHAT = "excluded_for_chat"
+MODEL_UNKNOWN = "unknown_model"
 
 
 from . import acp_runtime_metadata
@@ -533,6 +539,57 @@ class AcpServer(AcpCollaborationDispatchMixin, AcpWireOutputMixin, ReasoningOpti
             return selected.type_id
         return pack.default_policy if fallback else None
 
+    @staticmethod
+    def _explicit_concrete_model_request(config: KiroByoConfig, requested: str) -> bool:
+        """Whether the host named a concrete model that cannot serve this chat.
+
+        Conservative by design: empty requests, Type/Form ids, the Auto
+        sentinel and echo-mode ids are different selection semantics and keep
+        their existing handling. A model that exists but is excluded from chat
+        still counts: the host named it explicitly and a silent default would
+        misrepresent the choice.
+        """
+        value = str(requested or "").strip()
+        if not value or not config.models:
+            return False
+        if value.lower() == "auto" or value in {MODEL_ECHO, MODEL_UPPER}:
+            return False
+        if parse_type_selection(value) is not None:
+            return False
+        return config.resolve_model(value) is None
+
+    @staticmethod
+    def _model_unavailable_availability(config: KiroByoConfig, requested: str) -> str:
+        if config.models and config.resolve_catalogue_identity(requested) is not None:
+            return MODEL_EXCLUDED_FOR_CHAT
+        return MODEL_UNKNOWN
+
+    @staticmethod
+    def _error_site_here() -> str:
+        """Actual call site for errors returned without an exception.
+
+        Protocol validation failures have no traceback, so the emitting frame
+        is the honest origin. The location is content-free.
+        """
+        try:
+            frame = sys._getframe(1)
+        except (AttributeError, ValueError):
+            return "unknown"
+        return f"{os.path.basename(frame.f_code.co_filename)}:{frame.f_lineno}:{frame.f_code.co_name}"
+
+    @staticmethod
+    def _exception_error_site(exc: BaseException) -> str:
+        """Prefer an explicit construction site, else the traceback fallback.
+
+        Delegated layers may attach their own sanitised ``error_site``. Never
+        invent one: fall back to the innermost traceback frame and finally to
+        an explicit sentinel so the diagnostic field is never empty.
+        """
+        explicit = getattr(exc, "error_site", "")
+        if isinstance(explicit, str) and explicit.strip():
+            return explicit.strip()
+        return sanitized_error_site(exc) or "unknown"
+
     @classmethod
     def _selection_kind_for(cls, config: KiroByoConfig, selection: str) -> str:
         return "type" if cls._type_for_selection(config, selection, fallback=False) is not None else "concrete"
@@ -877,10 +934,21 @@ class AcpServer(AcpCollaborationDispatchMixin, AcpWireOutputMixin, ReasoningOpti
         old_session = self._get_session(session_id)
         config = self._config()
         fallback_selection = default_type_selection_id(config) if config.models and config.mode_pack != "core" else self.default_model(config)
-        model_id = str(record.get("model") or "").strip() or fallback_selection
+        stored_model = str(record.get("model") or "").strip()
+        model_id = stored_model or fallback_selection
         stored_selection_source = str(record.get("selection_source") or "restored_legacy")
         selection_source = stored_selection_source
         selection_requested = str(record.get("selection_requested") or "")
+        # A stored concrete model that cannot resolve is replaced by the
+        # declared default. Record why so the replacement stays observable and
+        # never looks like the user's own choice.
+        restore_fallback_from = ""
+        restore_fallback_reason = ""
+        # A pin inherited from a non-form source is rejected rather than
+        # silently substituted with a billable model. Keep the evidence.
+        restore_rejected_pin = ""
+        restore_rejected_kind = ""
+        restore_rejected_reason = ""
         background_mode_pack = str(record.get("background_mode_pack") or "")
         background_mode_type = str(record.get("background_mode_type") or "")
         effort = str(record.get("effort") or "")
@@ -902,6 +970,8 @@ class AcpServer(AcpCollaborationDispatchMixin, AcpWireOutputMixin, ReasoningOpti
         else:
             resolved = config.resolve_model(model_id)
             if resolved is None:
+                restore_fallback_from = model_id
+                restore_fallback_reason = self._model_unavailable_availability(config, model_id)
                 model_id = fallback_selection
                 selection_source = "restore_fallback"
                 if config.models and config.mode_pack != "core":
@@ -1000,10 +1070,23 @@ class AcpServer(AcpCollaborationDispatchMixin, AcpWireOutputMixin, ReasoningOpti
             selection_source = "host_session_restore" if model_id else "nonform_unavailable"
             selected_type = None
             background_mode_pack = background_mode_type = ""
+            if not model_id and selection_requested:
+                # Restore re-runs form admission. A Form/Type pin can only come
+                # from a form source; reject it openly instead of materialising
+                # a billable model the source never asked for.
+                restore_rejected_pin = selection_requested
+                if parse_type_selection(selection_requested) is not None or selection_requested.lower() == "auto":
+                    restore_rejected_kind = "form"
+                    restore_rejected_reason = "nonform_source_rejects_form_pin"
+                else:
+                    restore_rejected_kind = "concrete"
+                    restore_rejected_reason = "nonform_source_pin_unavailable"
             if model_id != str(record.get("model") or ""):
                 effort = self._effort_default(model[1] if model else None)
                 thinking_mode = self._thinking_default(model[1] if model else None)
                 effort_user_set = thinking_user_set = False
+        restore_fallback_data: dict[str, Any] | None = None
+        restore_rejected_data: dict[str, Any] | None = None
         with session_candidate(release=self._release_session_resources,
                                current=self._get_session, trace=self.trace) as candidate:
             candidate.mcp = mcp = None if (host_options.side_read_only or agent.denies_all_tools) else self._mcp_from_params(
@@ -1072,6 +1155,33 @@ class AcpServer(AcpCollaborationDispatchMixin, AcpWireOutputMixin, ReasoningOpti
                     "host_adapter": adapter_for_session_params(params).name,
                 },
             )
+            if restore_fallback_from and stored_model and session.selection_source == "restore_fallback":
+                attribution = self._session_attribution_payload(session, stage="restore")
+                restore_fallback_data = {
+                    "requested_model": restore_fallback_from,
+                    "final_model": session.model,
+                    "final_selection_kind": session.selection_kind,
+                    "final_selection_source": session.selection_source,
+                    "stored_selection_source": stored_selection_source,
+                    "reason": restore_fallback_reason,
+                    "request_source": attribution["request_source"],
+                    "request_source_basis": attribution["request_source_basis"],
+                }
+                append_lifecycle(session, "selection/restore_fallback", dict(restore_fallback_data))
+            elif restore_rejected_pin and session.selection_source == "nonform_unavailable":
+                attribution = self._session_attribution_payload(session, stage="restore")
+                restore_rejected_data = {
+                    "requested_model": restore_rejected_pin,
+                    "final_model": session.model,
+                    "rejected_kind": restore_rejected_kind,
+                    "reason": restore_rejected_reason,
+                    "stored_selection_source": stored_selection_source,
+                    "selection_source": session.selection_source,
+                    "request_source": attribution["request_source"],
+                    "request_source_basis": attribution["request_source_basis"],
+                    "form_allowed": attribution["form_allowed"],
+                }
+                append_lifecycle(session, "selection/form_pin_rejected", dict(restore_rejected_data))
             # A fresh privacy restriction or host binding is durable before we
             # acknowledge it. An unchanged ordinary load remains read-only.
             privacy_changed = host_options.confirmed and host_options.record() != record.get("crew_privacy")
@@ -1084,6 +1194,10 @@ class AcpServer(AcpCollaborationDispatchMixin, AcpWireOutputMixin, ReasoningOpti
         self._runtime_event(
             "selection.resolved", session, data=self._selection_truth_payload(session, config)
         )
+        if restore_fallback_data is not None:
+            self._runtime_event("selection.restore_fallback", session, data=restore_fallback_data)
+        elif restore_rejected_data is not None:
+            self._runtime_event("selection.form_pin_rejected", session, data=restore_rejected_data)
         if replay:
             self._replay_session_history(session)
         return session, config
@@ -1468,6 +1582,27 @@ class AcpServer(AcpCollaborationDispatchMixin, AcpWireOutputMixin, ReasoningOpti
                 elif requested_model.lower() == "auto" and config.models and config.mode_pack != "core":
                     selection_requested = "auto"
                     selected_model = default_type_selection_id(config)
+                elif (not host_options_pending
+                      and session_form_allowed(SimpleNamespace(
+                          agent=agent, host_options=host_options, host_work_link=host_work_link,
+                      ))
+                      and self._explicit_concrete_model_request(config, requested_model)):
+                    # An explicit concrete request that cannot serve this chat
+                    # must not silently become the default model: that would
+                    # misrepresent the host's choice to the user. Utility roles
+                    # and non-form handles keep their own explicit paths below.
+                    self.error(
+                        req_id,
+                        INVALID_PARAMS.code,
+                        f"requested model is unavailable: {requested_model}",
+                        data={
+                            "reason_code": MODEL_UNAVAILABLE,
+                            "requested_model": requested_model,
+                            "availability": self._model_unavailable_availability(config, requested_model),
+                            "error_site": self._error_site_here(),
+                        },
+                    )
+                    return
             selected_type = self._type_for_selection(config, selected_model) if config.models else None
             if selected_type is not None:
                 selected_model = type_selection_id(config.mode_pack, selected_type)
@@ -1995,7 +2130,7 @@ class AcpServer(AcpCollaborationDispatchMixin, AcpWireOutputMixin, ReasoningOpti
             # Sanitised source location makes otherwise opaque errors actionable
             # without logging prompt text, provider payloads or keys. Session
             # busy is expected control flow and stays out of diagnostics.
-            site = sanitized_error_site(exc)
+            site = self._exception_error_site(exc)
             if not isinstance(exc, SessionBusyError):
                 self.trace(
                     f"unhandled ACP error method={msg.get('method')!r} id={req_id!r}: "

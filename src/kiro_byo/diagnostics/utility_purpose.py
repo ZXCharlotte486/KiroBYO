@@ -11,9 +11,29 @@ NATIVE_DECISION_PURPOSES = frozenset({"native_decision_model_route", "native_dec
     "native_decision_compaction_keep", "native_decision_nudge_wake", "native_decision_browser_step"})
 MEMORY_PURPOSES |= frozenset({"memory_dream_merge"})
 PURPOSES |= MEMORY_PURPOSES | NATIVE_DECISION_PURPOSES | frozenset({"chat_title_explicit", "chat_title_regenerate"})
-PURPOSE_SOURCE = {**dict.fromkeys(MEMORY_PURPOSES, "consolidation"), **dict.fromkeys(KNOWLEDGE_PURPOSES, "knowledge"),
-    "native_decision_model_route": "native_decision", "native_decision_memory_recall": "consolidation",
-    "native_decision_skills_select": "consolidation"}
+# Stable diagnostic sources. Each is a classification contract, never a
+# permission: selection and admission stay in their own modules.
+CONSOLIDATION_SOURCE = "consolidation"
+KNOWLEDGE_SOURCE = "knowledge"
+NATIVE_DECISION_SOURCE = "native_decision"
+
+
+def _purpose_source_table() -> dict[str, str]:
+    """One explicit table so every mapped purpose has an auditable source.
+
+    All Crew-native decisions are chat work: memory recall and skill selection
+    observe the chat turn, they do not consolidate memory. They previously
+    reported as ``consolidation`` while their siblings reported
+    ``native_decision``; the sets are disjoint, so order is irrelevant.
+    """
+    return {
+        **dict.fromkeys(MEMORY_PURPOSES, CONSOLIDATION_SOURCE),
+        **dict.fromkeys(KNOWLEDGE_PURPOSES, KNOWLEDGE_SOURCE),
+        **dict.fromkeys(NATIVE_DECISION_PURPOSES, NATIVE_DECISION_SOURCE),
+    }
+
+
+PURPOSE_SOURCE = _purpose_source_table()
 # Only positively identified, short metadata work receives the economy override.
 ECONOMY = frozenset({"external_auto_title", "chat_title", "chat_title_refresh", "chat_title_explicit", "chat_title_regenerate", "chat_folders", "chat_nav", "chat_auto_tag", "chat_folder_suggest", "stt_endpointing"})
 
