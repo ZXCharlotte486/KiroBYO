@@ -62,6 +62,7 @@ from ..protocol import (
 )
 from ..diagnostics.telemetry import TurnTelemetry, TurnTelemetryStore, now_timestamp
 from ..diagnostics.runtime_trace import RuntimeTraceStore
+from ..runtime.provider_round_projection import VISIBLE_STREAMING_OFF, visible_streaming_mode
 from ..cardinal.reasoning_control import transport_effort_level
 from ..session.session_events import (
     append_lifecycle,
@@ -1051,6 +1052,9 @@ class AcpServer(AcpCollaborationDispatchMixin, AcpWireOutputMixin, ReasoningOpti
                 storage_revision=int(record.get("storage_revision", 0)),
                 storage_loaded=True,
             )
+            session.visible_streaming_negotiated = (
+                adapter_for_session_params(params).supports_visible_streaming(params)
+            )
             self._normalize_session_reasoning(
                 session,
                 resolved[1] if resolved is not None else None,
@@ -1380,7 +1384,10 @@ class AcpServer(AcpCollaborationDispatchMixin, AcpWireOutputMixin, ReasoningOpti
 
     def _handle_initialize_request(self, req_id: Any, params: dict[str, Any]) -> None:
         del params
-        self.result(req_id, initialize_result())
+        self.result(
+            req_id,
+            initialize_result(visible_streaming=visible_streaming_mode() != VISIBLE_STREAMING_OFF),
+        )
         self._initialize_responded.set()
 
     def _handle_connection_configuration_request(self, req_id: Any, params: dict[str, Any]) -> None:
@@ -1531,6 +1538,7 @@ class AcpServer(AcpCollaborationDispatchMixin, AcpWireOutputMixin, ReasoningOpti
                 mcp=mcp,
                 native=native,
             )
+            session.visible_streaming_negotiated = host_adapter.supports_visible_streaming(params)
             if host_work_link:
                 bind_work_link(session, host_work_link)
             append_lifecycle(

@@ -50,6 +50,9 @@ class Session:
     host_options_pending: bool = False
     host_options_restoring: bool = False
     private_connection_health: ConnectionHealth = field(default_factory=ConnectionHealth, repr=False)
+    # Ephemeral per-session capability negotiated from the host's session _meta.
+    # It is never a permission and is not persisted as session truth.
+    visible_streaming_negotiated: bool = field(default=False, repr=False)
     # Ephemeral per-turn presentation policy. It is recomputed from the current
     # user conversation (or the configured manual override) and intentionally
     # is not persisted as session truth.
