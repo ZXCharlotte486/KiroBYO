@@ -49,7 +49,11 @@ class TraceSink(Protocol):
         ...
 
     def close(self) -> None:
-        """Flush and stop the sink. Terminal; shared sinks stay open for reuse."""
+        """Flush and stop this sink permanently.
+
+        Sinks shared through :func:`get_trace_sink` must not be closed while
+        other stores may still emit; ``RuntimeTraceStore`` never closes them.
+        """
         ...
 
 
@@ -117,7 +121,9 @@ class AsyncJsonlTraceSink:
         self._pending = 0  # queued + currently writing
         self._dropped = 0
         self._worker: threading.Thread | None = None
-        self._worker_guard = threading.Lock()
+        # Serializes stop/accept decisions with worker startup so an accepted
+        # row always has a live worker to drain it.
+        self._lifecycle_lock = threading.Lock()
         self._stop = threading.Event()
 
     @property
@@ -126,19 +132,20 @@ class AsyncJsonlTraceSink:
             return self._dropped
 
     def emit(self, payload: Mapping[str, Any]) -> bool:
-        if self._stop.is_set():
-            with self._condition:
-                self._dropped += 1
-            return False
-        self._ensure_worker()
-        with self._condition:
-            try:
-                self._queue.put_nowait(payload)
-            except queue.Full:
-                self._dropped += 1
+        with self._lifecycle_lock:
+            if self._stop.is_set():
+                with self._condition:
+                    self._dropped += 1
                 return False
-            self._pending += 1
-        return True
+            self._start_worker_locked()
+            with self._condition:
+                try:
+                    self._queue.put_nowait(payload)
+                except queue.Full:
+                    self._dropped += 1
+                    return False
+                self._pending += 1
+                return True
 
     def flush(self, timeout: float | None = None) -> bool:
         """Wait until every accepted row has been written or ``timeout`` expires."""
@@ -152,24 +159,33 @@ class AsyncJsonlTraceSink:
         return True
 
     def close(self) -> None:
+        # Setting stop under the lifecycle lock blocks any later emit/accept;
+        # the worker still drains every accepted row before it exits.
+        with self._lifecycle_lock:
+            self._stop.set()
         self.flush(timeout=_CLOSE_TIMEOUT_SECONDS)
-        self._stop.set()
         worker = self._worker
         if worker is not None and worker is not threading.current_thread():
             worker.join(timeout=_CLOSE_TIMEOUT_SECONDS)
+        if worker is None or not worker.is_alive():
+            # Surface any rows an unexpectedly dead worker never wrote.
+            with self._condition:
+                if self._pending:
+                    self._dropped += self._pending
+                    self._pending = 0
+                    self._condition.notify_all()
 
-    def _ensure_worker(self) -> None:
+    def _start_worker_locked(self) -> None:
+        """Start the writer; caller holds ``_lifecycle_lock``."""
         if self._worker is not None:
             return
-        with self._worker_guard:
-            if self._worker is None:
-                worker = threading.Thread(
-                    target=self._run,
-                    name=f"trace-sink-{self.path.name}",
-                    daemon=True,
-                )
-                self._worker = worker
-                worker.start()
+        worker = threading.Thread(
+            target=self._run,
+            name=f"trace-sink-{self.path.name}",
+            daemon=True,
+        )
+        self._worker = worker
+        worker.start()
 
     def _run(self) -> None:
         while True:
