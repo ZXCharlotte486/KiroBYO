@@ -2194,6 +2194,12 @@ class AcpServer(AcpCollaborationDispatchMixin, AcpWireOutputMixin, ReasoningOpti
                 raw = self.stdin.readline(_MAX_INBOUND_FRAME_CHARS + 1)
                 if not raw:
                     break
+                # Check before the oversized-frame branch: that branch returns
+                # to the read loop without touching the writer, so a dead
+                # stdout would otherwise stay unnoticed while every inbound
+                # frame is over the limit.
+                if self._outbound_failed.is_set():
+                    raise OutboundTransportError("ACP stdout transport failed") from self._outbound_failure
                 if len(raw) > _MAX_INBOUND_FRAME_CHARS:
                     # The prefix is not trustworthy JSON, so there is no id to
                     # answer. Consume the rest of the line first: dropping only
@@ -2207,8 +2213,6 @@ class AcpServer(AcpCollaborationDispatchMixin, AcpWireOutputMixin, ReasoningOpti
                         f"reason=oversized limit_chars={_MAX_INBOUND_FRAME_CHARS}"
                     )
                     continue
-                if self._outbound_failed.is_set():
-                    raise OutboundTransportError("ACP stdout transport failed") from self._outbound_failure
                 raw = raw.strip()
                 if not raw:
                     continue

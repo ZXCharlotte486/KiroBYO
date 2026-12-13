@@ -20,10 +20,16 @@ The module consequently exposes:
 * ``build_crew_usage_row`` - pure mapping onto Crew's exact row schema. Crew
   owned identity fields (``slot``/``app``) must be supplied by the caller;
   this module never guesses them.
-* ``maybe_write_crew_usage`` - explicit opt-in fallback for hosts where Crew
-  does not persist PromptResponse usage. Gated by
+* ``maybe_write_crew_usage`` - explicit opt-in fallback for embedding hosts
+  where Crew does not persist PromptResponse usage. Gated by
   ``KIRO_BYO_CREW_USAGE_WRITE``, applies Crew's billing gate, deduplicates
   identical rows, and never raises into the turn.
+
+The ACP server itself does not call the writer. Crew owns the row's ``slot``
+and ``app`` identity and already persists the row from the PromptResponse
+counters BYO sends, so auto-wiring would duplicate billing and would require
+BYO to guess host-owned identity. An embedding host that knows both values can
+call the writer directly; the env gate still applies.
 
 Rows contain counters and timings only: no prompt text, tool arguments,
 credentials or workspace paths.

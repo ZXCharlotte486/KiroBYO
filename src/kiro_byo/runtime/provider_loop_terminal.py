@@ -78,6 +78,11 @@ def _provider_failure_envelope(
         "provider_round": _count(getattr(state, "provider_rounds_total", 0)),
         "tool_calls": _count(getattr(state, "tool_calls_total", 0)),
     }
+    http_status = getattr(exc, "http_status", None)
+    if type(http_status) is int and 100 <= http_status <= 599:
+        # The decisive clue for long-conversation failures: a pure transport
+        # break has no status, while a provider refusal always does.
+        envelope["http_status"] = http_status
     envelope.update(_outbound_observation(owner))
     return envelope
 
@@ -358,7 +363,18 @@ class ProviderLoopTerminalMixin:
                 cause = f"Transport failure during {phase}. "
             else:
                 cause = ""
-            detail = cause + "Upstream execution outcome unknown; verify provider usage and results before resubmitting."
+            upstream = ""
+            http_status = getattr(exc, "http_status", None)
+            if type(http_status) is int and 100 <= http_status <= 599:
+                # The endpoint answered with a concrete HTTP error before or
+                # instead of a completion. Surface its redacted message so an
+                # oversized-request or overload refusal is actionable instead
+                # of reading like an unexplained dead transport.
+                upstream = " ".join(provider_error_detail(exc, state.provider).split())
+            detail = cause
+            if upstream:
+                detail += upstream + " "
+            detail += "Upstream execution outcome unknown; verify provider usage and results before resubmitting."
         else:
             detail = provider_error_detail(exc, state.provider)
         self.emit_runtime_error(session_id, detail)

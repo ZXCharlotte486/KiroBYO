@@ -312,19 +312,24 @@ class MacOSKeychainStore:
         return proc.stdout.rstrip("\n")
 
     def set(self, ref: str, value: str) -> None:
-        # Omit the -w argument so security(1) prompts on stdin instead of
-        # exposing the credential in argv (visible to ps). It asks twice:
-        # value and confirmation. This stays behind the CredentialStore
-        # abstraction so a native Security framework implementation can replace
-        # it without touching providers/UI.
-        proc = subprocess.run(
-            ["security", "add-generic-password", "-U", "-s", self.SERVICE, "-a", ref, "-w"],
-            input=f"{value}\n{value}\n",
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.PIPE,
-            text=True,
-            check=False,
-        )
+        # ``security``'s ``-w`` without an argument falls back to an interactive
+        # getpass prompt: it truncates at 128 characters and may read
+        # /dev/tty instead of stdin, which would silently corrupt or hang the
+        # write. Passing the value as the option argument is the only supported
+        # non-interactive form. A native Security.framework call would be
+        # needed to keep the value out of argv as well.
+        try:
+            proc = subprocess.run(
+                ["security", "add-generic-password", "-U", "-s", self.SERVICE,
+                 "-a", ref, "-w", value],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.PIPE,
+                text=True,
+                check=False,
+                timeout=30,
+            )
+        except subprocess.TimeoutExpired as exc:
+            raise CredentialStoreError("macOS Keychain write timed out") from exc
         if proc.returncode != 0:
             raise CredentialStoreError(proc.stderr.strip() or "could not write macOS Keychain credential")
 

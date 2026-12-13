@@ -854,6 +854,15 @@ class TurnRunnerMixin(PromptAdmissionMixin, ToolEffectPolicyMixin, AgentLoopMixi
         )
         replan_notice = state.pending_replan_notice
         state.pending_replan_notice = ""
+        # ``pending_turn_notice`` is a one-shot, turn-local channel (currently
+        # the soft token-budget hint). It is never persisted. Read it without
+        # clearing: a retry or pristine fallback rebuilds the round context,
+        # and the hint must survive until a provider round has actually been
+        # served. ``_invoke_provider_loop_round`` clears it on success.
+        turn_notice = state.pending_turn_notice
+        replan_notice = "\n\n".join(
+            part for part in (replan_notice, turn_notice) if part
+        )
         # Ephemeral turn-local bridge for terminal receipts/diagnostics; the
         # loop state is never persisted, so no contract widens.
         state.turn_session = session
@@ -956,6 +965,7 @@ class TurnRunnerMixin(PromptAdmissionMixin, ToolEffectPolicyMixin, AgentLoopMixi
                     "provider_id": round_ctx.provider.id, "model": round_ctx.model.model_id,
                     "error": type(exc).__name__, "error_category": getattr(exc, "category", "provider"),
                     "transport_phase": getattr(exc, "transport_phase", ""),
+                    "http_status": getattr(exc, "http_status", None),
                     "reason_code": getattr(exc, "reason_code", ""),
                     "stream_lines_received": getattr(exc, "stream_lines_received", None),
                     "stream_bytes_received": getattr(exc, "stream_bytes_received", None),
@@ -1019,6 +1029,7 @@ class TurnRunnerMixin(PromptAdmissionMixin, ToolEffectPolicyMixin, AgentLoopMixi
                     "message": provider_error_detail(exc, round_ctx.provider),
                     "error_category": error_category,
                     "retryable": bool(getattr(exc, "retryable", False)),
+                    "http_status": getattr(exc, "http_status", None),
                     "transport_phase": getattr(exc, "transport_phase", ""),
                     "stream_lines_received": getattr(exc, "stream_lines_received", None),
                     "stream_bytes_received": getattr(exc, "stream_bytes_received", None),
@@ -1156,6 +1167,14 @@ class TurnRunnerMixin(PromptAdmissionMixin, ToolEffectPolicyMixin, AgentLoopMixi
             state, outcome.turn, lead=(round_ctx.role == "lead"),
             round_model=round_ctx.model,
         )
+        # Any queued turn hint was part of this request and has now been
+        # delivered. Clear it before observing the new receipt so a fresh soft
+        # breach queued below is never dropped.
+        state.pending_turn_notice = ""
+        # Observe the cumulative provider receipt outside the provider
+        # retry/fallback handler: a hard budget stop is a turn-level terminal
+        # condition, not a retryable provider failure.
+        self._observe_turn_token_budget(session, state, round_ctx)
         from ..providers.usage_receipt import usage_receipt
         state.observe_provider_usage(round_ctx.provider.id, usage_receipt(outcome.turn.usage))
         state.observe_reasoning_call(provider=round_ctx.provider, model=round_ctx.model,
@@ -1191,6 +1210,62 @@ class TurnRunnerMixin(PromptAdmissionMixin, ToolEffectPolicyMixin, AgentLoopMixi
                     if isinstance(size, int) and not isinstance(size, bool) and size > 0:
                         state.context_window_tokens = size
         state.add_usage(turn.usage)
+
+    def _observe_turn_token_budget(
+        self,
+        session: Any,
+        state: _ProviderLoopState,
+        round_ctx: _ProviderRoundContext,
+    ) -> None:
+        """Record cumulative provider-receipt tokens for this turn.
+
+        Provider receipts are the only source: a missing counter is not
+        estimated. A soft breach queues a one-shot convergence notice for the
+        next round; a hard breach terminates the turn. Must run outside the
+        provider retry/fallback handler so the stop is not retried.
+        """
+        budget = state.token_budget
+        if budget is None:
+            return
+        budget.update(state.input_tokens, state.output_tokens)
+        status = budget.status
+        utilization = (
+            round(budget.total_tokens / budget.hard_limit, 4)
+            if budget.hard_limit is not None and budget.hard_limit > 0
+            else None
+        )
+        data = {
+            "step": state.step,
+            "role": round_ctx.role,
+            "input_tokens": int(state.input_tokens),
+            "output_tokens": int(state.output_tokens),
+            "cached_tokens": int(state.cached_tokens),
+            "reasoning_tokens": int(state.reasoning_tokens),
+            "turn_tokens": budget.total_tokens,
+            "soft_limit": budget.soft_limit,
+            "hard_limit": budget.hard_limit,
+            "utilization": utilization,
+            "status": status,
+            # These counters aggregate every provider receipt in the turn,
+            # including child/worker rounds, not just the last round.
+            "scope": "turn",
+            "source": "provider_receipts_aggregate",
+        }
+        self._runtime_event("turn.token_budget.observed", session, data=data)
+        if status == "hard":
+            self._runtime_event("turn.token_budget.exceeded", session, data=data)
+            raise TurnRequestLimitExceeded(
+                f"This turn consumed {budget.total_tokens} provider tokens, "
+                f"exceeding the hard limit of {budget.hard_limit}."
+            )
+        if status == "soft" and not budget.soft_notified:
+            budget.soft_notified = True
+            notice = budget.notice_text()
+            state.pending_turn_notice = (
+                f"{state.pending_turn_notice}\n\n{notice}"
+                if state.pending_turn_notice else notice
+            )
+            self._runtime_event("turn.token_budget.soft_limit", session, data=data)
 
     _handle_no_tool_round = turn_tool_control._handle_no_tool_round
 

@@ -68,10 +68,9 @@ def _safe_type_route_diagnostics(decision: Any, *, provider: str, model: str) ->
 
 def _context_usage(state: Any) -> tuple[int | None, str]:
     """Exact current-prompt occupancy only; cumulative counters never qualify."""
-    for name in ("context_used_tokens", "last_round_context_used_tokens"):
-        value = getattr(state, name, None)
-        if type(value) is int and value > 0:
-            return value, "runtime_state"
+    value = getattr(state, "context_used_tokens", None)
+    if type(value) is int and value > 0:
+        return value, "runtime_state"
     return None, "unavailable"
 
 

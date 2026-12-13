@@ -92,6 +92,10 @@ class ProviderRoundProjectionMixin:
         routing_signals: Any,
     ) -> _ProviderLoopState:
         """Create the single mutable state object for one provider/tool loop."""
+        # Local import keeps this optional safety module out of the import-time
+        # dependency graph, avoiding a cycle through the config layer.
+        from .turn_token_budget import TurnTokenBudget
+
         if reasoning_profile is not None:
             turn_thinking, turn_effort = self._cardinal().resolve_reasoning(
                 model, session, reasoning_profile, routing_signals,
@@ -111,6 +115,7 @@ class ProviderRoundProjectionMixin:
             turn_thinking=turn_thinking,
             turn_run_id=str(getattr(session, "active_run_id", "") or ""),
             turn_trace_id=str(getattr(session, "active_turn_id", "") or ""),
+            token_budget=TurnTokenBudget.from_preferences(),
             served_model_id=model.model_id,
             served_provider_id=provider.id,
             requested_effort_mode=("manual" if getattr(session, "effort_user_set", False)

@@ -42,7 +42,7 @@ def classify_exception(exc: BaseException, *, session_id: str | None = None) -> 
     if isinstance(exc, SessionBusyError):
         return SESSION_BUSY
     if isinstance(exc, KeyError):
-        if session_id is None or _key_names_session(exc, session_id):
+        if session_id is not None and _key_names_session(exc, session_id):
             return SESSION_NOT_FOUND
         return INTERNAL_ERROR
     if isinstance(exc, (ConfigError, ValueError)):

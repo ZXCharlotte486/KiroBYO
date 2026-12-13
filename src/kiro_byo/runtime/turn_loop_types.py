@@ -100,6 +100,9 @@ class _ProviderLoopState:
     step: int = 0
     relay_next_role: str = "lead"
     relay_rounds: int = 0
+    # TurnTokenBudget for this turn. Typed as Any to avoid a module-level
+    # import cycle with turn_token_budget.py; None disables budget observation.
+    token_budget: Any = None
     first_visible_at: float | None = None
     last_visible_at: float | None = None
     previous_visible_at: float | None = None
@@ -119,6 +122,9 @@ class _ProviderLoopState:
     execution_guard_halted: bool = False
     execution_guard_reason: str = ""
     pending_replan_notice: str = ""
+    # One-shot, turn-local notice merged into the next provider round's replan
+    # feedback. It is never persisted, so a budget hint cannot leak across turns.
+    pending_turn_notice: str = ""
     # Ephemeral feedback: only admitted/completed tool batches may set it.
     dynamic_feedback: str = ""
     dynamic_read_batches: int = 0
