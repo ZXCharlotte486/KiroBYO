@@ -531,6 +531,28 @@ class TurnTelemetryStore:
         cached_tokens = sum(count(row.get("cached_tokens")) for row in rows)
         cache_write_tokens = sum(count(row.get("cache_write_tokens")) for row in rows)
         reasoning_tokens = sum(count(row.get("reasoning_tokens")) for row in rows)
+        tool_calls = sum(count(row.get("tool_calls")) for row in rows)
+        tool_schema_bytes = sum(count(row.get("tool_schema_bytes")) for row in rows)
+        tool_schema_token_estimate = sum(count(row.get("tool_schema_token_estimate")) for row in rows)
+        # Current occupancy is a point-in-time meter, not a summable counter.
+        # Publish only the newest turn that carried an exact value; never add
+        # context_used across turns or substitute cumulative input for it.
+        context_reported_turns = 0
+        last_context: dict[str, Any] | None = None
+        for row in rows:
+            used = count(row.get("context_used_tokens"))
+            if used <= 0:
+                continue
+            context_reported_turns += 1
+            window = count(row.get("context_window_tokens"))
+            last_context = {
+                "used_tokens": used,
+                "window_tokens": window or None,
+                "used_ratio": _share(used, window),
+                "timestamp": number(row.get("timestamp")),
+                "used_basis": str(row.get("context_usage_basis") or "")[:64],
+                "window_basis": str(row.get("context_window_basis") or "")[:64],
+            }
         # Old records predate the explicit flags. A positive counter proves the
         # provider reported it; a historical zero remains unknown rather than
         # being mislabelled as a real 0% cache hit rate.
@@ -687,6 +709,12 @@ class TurnTelemetryStore:
             "cached_tokens": cached_tokens,
             "cache_write_tokens": cache_write_tokens,
             "reasoning_tokens": reasoning_tokens,
+            "tool_calls": tool_calls,
+            "tool_schema_bytes": tool_schema_bytes,
+            "tool_schema_token_estimate": tool_schema_token_estimate,
+            "tool_schema_token_basis": "estimated_bytes_div_4",
+            "context_reported_turns": context_reported_turns,
+            "last_context": last_context,
             "cache_usage_reported_turns": cache_reported_turns,
             "cache_write_usage_reported_turns": cache_write_reported_turns,
             "reasoning_usage_reported_turns": reasoning_reported_turns,
