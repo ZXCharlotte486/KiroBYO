@@ -1,22 +1,104 @@
 """Finalize provider, cancellation and internal outcomes after recovery policy."""
 from __future__ import annotations
 
+import os
 import time
 from typing import Any
 
+from ..acp.acp_errors import sanitized_error_site
 from ..diagnostics.runtime_trace import provider_error_detail
 from ..host.crew_session_options import options_for
 from ..errors import DurableCheckpointError
+from .provider_round_projection import ProviderRoundProjectionMixin
 from .turn_state import TurnPhase
 from .turn_loop_types import _LoopDirective
 from ..session.session_events import append_lifecycle
 from ..session.session_affinity import settle_turn_affinity
+from ..session.turn_recovery import cancellation_side_effect_receipt
 from ..diagnostics.telemetry import now_timestamp
 from .turn_telemetry_builder import (build_turn_telemetry, background_accounting_allowed,
                                      build_background_accounting_telemetry)
 
 
+def _count(value: Any) -> int:
+    """Coerce an internal counter for the wire; malformed values report zero."""
+    return value if isinstance(value, int) and not isinstance(value, bool) else 0
+
+
+def _optional_count(value: Any) -> int | None:
+    return value if isinstance(value, int) and not isinstance(value, bool) else None
+
+
+def _outbound_observation(owner: Any) -> dict[str, Any]:
+    """Best-effort outbound queue depth/capacity for long-conversation failures.
+
+    Only reads objects the owner already has; a missing or unreadable writer
+    simply omits the fields instead of creating new global state.
+    """
+    try:
+        outbound = getattr(owner, "_outbound", None)
+        if outbound is None:
+            return {}
+        fields: dict[str, Any] = {"outbound_queue_depth": _count(outbound.qsize())}
+        capacity = getattr(outbound, "maxsize", None)
+        if isinstance(capacity, int) and not isinstance(capacity, bool) and capacity > 0:
+            fields["outbound_queue_capacity"] = capacity
+        timeouts = getattr(owner, "_outbound_backpressure_timeouts", None)
+        if isinstance(timeouts, int) and not isinstance(timeouts, bool):
+            fields["outbound_backpressure_timeouts"] = timeouts
+        return fields
+    except Exception:
+        return {}
+
+
+def _provider_failure_envelope(
+    owner: Any, *, session_id: str, state: Any, exc: BaseException,
+    error_category: str, turn_phase: str,
+) -> dict[str, Any]:
+    """Stable additive ``error.data`` for the -32010 provider transport envelope."""
+    site = sanitized_error_site(exc)
+    envelope = {
+        "stage": "provider_round",
+        "turn_phase": turn_phase,
+        "round_stage": str(getattr(state, "round_stage", "") or ""),
+        "category": error_category,
+        "retryable": bool(getattr(exc, "retryable", False)),
+        "retry_attempts": _count(getattr(state, "transport_retries_total", 0)),
+        "outcome_unknown": bool(getattr(exc, "outcome_unknown", False)),
+        "reason_code": str(getattr(exc, "reason_code", "") or ""),
+        "error_type": type(exc).__name__,
+        "error_site": "" if site == "unknown" else site,
+        "transport_phase": str(getattr(exc, "transport_phase", "") or ""),
+        "stream_lines_received": _optional_count(getattr(exc, "stream_lines_received", None)),
+        "stream_bytes_received": _optional_count(getattr(exc, "stream_bytes_received", None)),
+        "session_id": str(session_id or ""),
+        "pid": os.getpid(),
+        "step": _count(getattr(state, "step", 0)),
+        "provider_round": _count(getattr(state, "provider_rounds_total", 0)),
+        "tool_calls": _count(getattr(state, "tool_calls_total", 0)),
+    }
+    envelope.update(_outbound_observation(owner))
+    return envelope
+
+
 class ProviderLoopTerminalMixin:
+    def _provider_prompt_result(self, state: Any, stop_reason: str) -> dict[str, Any]:
+        """Add a fail-closed side-effect receipt to control-terminal results.
+
+        ``TurnRunnerMixin`` places this mixin before
+        :class:`ProviderRoundProjectionMixin`, so the normal success path keeps
+        the unmodified projection. Only cancellation/interruption responses gain
+        additive ``_meta``; existing clients ignore unknown result fields.
+        """
+        result = ProviderRoundProjectionMixin._provider_prompt_result(state, stop_reason)
+        if stop_reason != "cancelled" and not getattr(state, "control_receipt_required", False):
+            return result
+        result["_meta"] = cancellation_side_effect_receipt(
+            getattr(state, "turn_session", None),
+            risk_seen=bool(getattr(state, "side_effect_risk_seen", False)),
+        )
+        return result
+
     def _finish_interrupted_provider_round(
         self, req_id: Any, session: Any, state: Any,
         interruption: Any, *, history_start: int,
@@ -83,6 +165,10 @@ class ProviderLoopTerminalMixin:
             error_category="control",
         )
         if sealed:
+            if not cancelled:
+                # Pure steer interruption still ends the turn after provider
+                # text/tools may have run; carry the same side-effect receipt.
+                state.control_receipt_required = True
             self.result(req_id, self._provider_prompt_result(state, "cancelled" if cancelled else "end_turn"))
         else:
             self._report_terminal_receipt_failure(req_id)
@@ -213,6 +299,8 @@ class ProviderLoopTerminalMixin:
             # not confirm durable.
             sealed = False
         if sealed:
+            if outcome != "cancelled":
+                state.control_receipt_required = True
             self.result(req_id, self._provider_prompt_result(
                 state, "cancelled" if outcome == "cancelled" else "end_turn"))
         else:
@@ -225,6 +313,9 @@ class ProviderLoopTerminalMixin:
         routing_decision: Any,
     ) -> None:
         error_category = str(getattr(exc, "category", "provider") or "provider")
+        # Capture where the turn actually was before forcing COMPLETE below.
+        phase = getattr(getattr(state, "turn_state", None), "phase", "")
+        turn_phase = str(getattr(phase, "value", phase) or "")
         recovered = self._recover_current_turn(
             session,
             history_start,
@@ -263,6 +354,7 @@ class ProviderLoopTerminalMixin:
         else:
             detail = provider_error_detail(exc, state.provider)
         self.emit_runtime_error(session_id, detail)
+        site = sanitized_error_site(exc)
         sealed = self._record_provider_turn_telemetry(
             session,
             state,
@@ -271,13 +363,23 @@ class ProviderLoopTerminalMixin:
             routing_decision=routing_decision,
             error_kind=type(exc).__name__,
             error_category=error_category,
+            error_site="" if site == "unknown" else site,
         )
         if not sealed:
             self._report_terminal_receipt_failure(req_id)
         elif error_category == "request_budget":
             self.result(req_id, self._provider_prompt_result(state, "max_turn_requests"))
         else:
-            self.error(req_id, -32010, f"{error_category}: {detail}")
+            # Keep the -32010 BYO provider envelope and message; add stable,
+            # additive correlation so long-conversation transport failures can
+            # be tied to a session/round/frame and the outbound queue.
+            self.error(
+                req_id, -32010, f"{error_category}: {detail}",
+                data=_provider_failure_envelope(
+                    self, session_id=session_id, state=state, exc=exc,
+                    error_category=error_category, turn_phase=turn_phase,
+                ),
+            )
         t_end = time.perf_counter()
         self.trace(
             f"session/prompt ERROR total={(t_end-t_prompt)*1000:.0f}ms "
@@ -318,13 +420,8 @@ class ProviderLoopTerminalMixin:
             )
         # Preserve a metadata-only location for otherwise opaque failures
         # such as AttributeError. Never store traceback locals or secrets.
-        import traceback
-        frames = traceback.extract_tb(exc.__traceback__)
-        last_frame = frames[-1] if frames else None
-        error_site = (
-            f"{last_frame.filename.replace(chr(92), '/').rsplit('/', 1)[-1]}:{last_frame.lineno}:{last_frame.name}"
-            if last_frame is not None else ""
-        )
+        site = sanitized_error_site(exc)
+        error_site = "" if site == "unknown" else site
         self._runtime_event(
             "runtime.internal_error",
             session,
@@ -355,7 +452,24 @@ class ProviderLoopTerminalMixin:
             error_site=error_site,
         )
         if sealed:
-            self.error(req_id, -32603, f"Kiro BYO runtime error ({type(exc).__name__})")
+            # This handler already sent the terminal response, so the ACP
+            # dispatcher's own error.data can never reach the wire. Carry the
+            # stable diagnostics here instead of leaving the surface opaque.
+            self.error(
+                req_id, -32603, f"Kiro BYO runtime error ({type(exc).__name__})",
+                data={
+                    "stage": "internal_error",
+                    "category": "internal",
+                    "retryable": False,
+                    "reason_code": "internal_error",
+                    "error_type": type(exc).__name__,
+                    "error_site": error_site or "unknown",
+                    "session_id": str(session_id or ""),
+                    "pid": os.getpid(),
+                    "step": _count(getattr(state, "step", 0)),
+                    "provider_round": _count(getattr(state, "provider_rounds_total", 0)),
+                },
+            )
         else:
             self._report_terminal_receipt_failure(req_id)
 

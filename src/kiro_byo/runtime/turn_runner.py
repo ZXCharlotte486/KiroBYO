@@ -65,6 +65,7 @@ from ..session.session_events import (
     revise_last_assistant,
     truncate_messages,
 )
+from ..session.turn_recovery import cancellation_side_effect_receipt, no_side_effect_receipt
 from .fallback_control import refresh_fallback_candidates, commit_fallback
 from .turn_review_messages import build_review_messages, format_review_transcript
 from .subagent_execution import SubagentExecutionMixin, _durable_child_provider
@@ -853,6 +854,10 @@ class TurnRunnerMixin(PromptAdmissionMixin, ToolEffectPolicyMixin, AgentLoopMixi
         )
         replan_notice = state.pending_replan_notice
         state.pending_replan_notice = ""
+        # Ephemeral turn-local bridge for terminal receipts/diagnostics; the
+        # loop state is never persisted, so no contract widens.
+        state.turn_session = session
+        state.round_stage = round_stage
         return _ProviderRoundContext(
             provider=round_provider,
             model=round_model,
@@ -1434,7 +1439,12 @@ class TurnRunnerMixin(PromptAdmissionMixin, ToolEffectPolicyMixin, AgentLoopMixi
             )
             if summary is None:
                 if detail == "cancelled":
-                    self.result(req_id, {"stopReason": "cancelled"})
+                    # Compaction is a provider-only summarization call: this
+                    # turn admitted no tools, so the cancel receipt is ``none``.
+                    self.result(req_id, {
+                        "stopReason": "cancelled",
+                        "_meta": no_side_effect_receipt(),
+                    })
                 else:
                     self.error(req_id, -32603, f"compaction failed: {detail}")
                 return
@@ -1513,7 +1523,15 @@ class TurnRunnerMixin(PromptAdmissionMixin, ToolEffectPolicyMixin, AgentLoopMixi
             if session.cancel_event.is_set():
                 self._rollback_current_turn(session, history_start, reason="decision_cancelled")
                 self._persist_session(session)
-                self.result(req_id, {"stopReason": "cancelled", **{wire: decision_usage.get(key, 0) for wire, key in (("inputTokens", "input_tokens"), ("outputTokens", "output_tokens"), ("cachedReadTokens", "cached_tokens"), ("cachedWriteTokens", "cache_write_tokens"), ("reasoningTokens", "reasoning_tokens"))}})
+                meta = cancellation_side_effect_receipt(session, history_start=history_start)
+                self.result(req_id, {
+                    "stopReason": "cancelled",
+                    **{wire: decision_usage.get(key, 0) for wire, key in (
+                        ("inputTokens", "input_tokens"), ("outputTokens", "output_tokens"),
+                        ("cachedReadTokens", "cached_tokens"), ("cachedWriteTokens", "cache_write_tokens"),
+                        ("reasoningTokens", "reasoning_tokens"))},
+                    "_meta": meta,
+                })
                 return
             t_ready = time.perf_counter()
 
