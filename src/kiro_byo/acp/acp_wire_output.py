@@ -5,8 +5,9 @@ terminal replies buffered until session locks are released.
 
 Queue-full handling is opt-in: ``KIRO_BYO_OUTBOUND_BACKPRESSURE=1`` waits up to
 ``KIRO_BYO_OUTBOUND_BACKPRESSURE_TIMEOUT`` seconds (default 5) for the host to
-drain before failing. The default stays the legacy immediate failure because
-existing bounded-queue conformance tests require that contract.
+drain before failing. A timeout is terminal because the dropped frame cannot be
+recovered. The default stays the legacy immediate failure because existing
+bounded-queue conformance tests require that contract.
 """
 from __future__ import annotations
 
@@ -145,16 +146,24 @@ class AcpWireOutputMixin:
             remaining = deadline - time.monotonic()
             if remaining <= 0.0:
                 self._outbound_backpressure_timeouts += 1
+                failure = OutboundTransportError(
+                    f"ACP outbound queue exceeded capacity after waiting {timeout:.1f}s; "
+                    "peer is not draining"
+                )
+                # The frame cannot be recovered once the bounded wait expires.
+                # Dropping it silently would leave the host waiting for a
+                # JSON-RPC response that can never arrive, so a timeout is
+                # terminal exactly like the fast-fail path: surface the failure
+                # and reject subsequent sends instead of losing frames quietly.
+                self._outbound_failure = failure
+                self._outbound_failed.set()
                 # Depth and count correlate the failure with the host's read
                 # behaviour without logging any frame content.
                 self.trace(
                     "ACP outbound backpressure timeout "
                     f"depth={self._outbound.qsize()} count={self._outbound_backpressure_timeouts}"
                 )
-                raise OutboundTransportError(
-                    f"ACP outbound queue exceeded capacity after waiting {timeout:.1f}s; "
-                    "peer is not draining"
-                )
+                raise failure
             try:
                 self._outbound.put(line, timeout=min(remaining, _BACKPRESSURE_POLL_S))
                 return

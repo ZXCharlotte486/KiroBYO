@@ -76,9 +76,3 @@ def error_message(exc: BaseException, spec: AcpErrorSpec) -> str:
         return f"transport unavailable: {detail}" if detail else "transport unavailable"
     detail = str(exc).strip()
     return detail or spec.reason_code.replace("_", " ")
-
-
-def error_data(exc: BaseException, *, session_id: str | None = None) -> dict[str, str]:
-    """Diagnostic payload for ``error.data``; never contains prompt/content."""
-    spec = classify_exception(exc, session_id=session_id)
-    return {"reason_code": spec.reason_code, "error_site": sanitized_error_site(exc)}
