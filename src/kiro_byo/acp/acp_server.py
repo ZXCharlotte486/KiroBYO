@@ -118,6 +118,13 @@ from . import acp_runtime_metadata
 
 from . import acp_client_requests
 
+# Crew sends one JSON-RPC object per line. This is a crash guard, not a
+# business limit: ACP prompts may legitimately carry large content blocks, so
+# the ceiling stays generous. The preflight and worker readers already bound
+# their own pipes at 1 MiB.
+_MAX_INBOUND_FRAME_CHARS = 32 * 1024 * 1024
+
+
 class AcpServer(AcpCollaborationDispatchMixin, AcpWireOutputMixin, ReasoningOptionsMixin, SessionCompactionMixin, AcpToolBridgeMixin, SessionLifecycleMixin, RunRecoveryMixin, SessionStoreMixin, TurnRunnerMixin):
     @staticmethod
     def _session_storage_home() -> Path:
@@ -2161,6 +2168,17 @@ class AcpServer(AcpCollaborationDispatchMixin, AcpWireOutputMixin, ReasoningOpti
             raise
         future.add_done_callback(lambda _: self._inbound_slots.release())
 
+    def _discard_oversized_inbound_frame(self) -> None:
+        """Advance stdin to the next line boundary after an over-long frame.
+
+        Reads are bounded, so a client that never terminates the line cannot
+        grow memory while we drain it.
+        """
+        while True:
+            tail = self.stdin.readline(64 * 1024)
+            if not tail or tail.endswith("\n"):
+                return
+
     def run(self) -> int:
         """Run a full-duplex stdio JSON-RPC loop.
 
@@ -2172,7 +2190,23 @@ class AcpServer(AcpCollaborationDispatchMixin, AcpWireOutputMixin, ReasoningOpti
         # send() enqueues instead of blocking the caller on the stdout pipe.
         self._start_outbound_writer()
         try:
-            for raw in self.stdin:
+            while True:
+                raw = self.stdin.readline(_MAX_INBOUND_FRAME_CHARS + 1)
+                if not raw:
+                    break
+                if len(raw) > _MAX_INBOUND_FRAME_CHARS:
+                    # The prefix is not trustworthy JSON, so there is no id to
+                    # answer. Consume the rest of the line first: dropping only
+                    # the prefix would make the next read parse a fragment.
+                    # When the read stopped on the newline itself, the stream is
+                    # already aligned and draining would eat the next frame.
+                    if not raw.endswith("\n"):
+                        self._discard_oversized_inbound_frame()
+                    self.trace(
+                        f"inbound frame dropped pid={os.getpid()} "
+                        f"reason=oversized limit_chars={_MAX_INBOUND_FRAME_CHARS}"
+                    )
+                    continue
                 if self._outbound_failed.is_set():
                     raise OutboundTransportError("ACP stdout transport failed") from self._outbound_failure
                 raw = raw.strip()

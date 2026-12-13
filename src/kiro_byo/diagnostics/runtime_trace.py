@@ -35,6 +35,7 @@ from typing import Any, Mapping
 from ..credential_store import SENSITIVE_HEADER_NAMES, is_sensitive_header
 from ..paths import app_home
 from ..state_io import _diagnostic_tail, _clear_jsonl, _clear_unprotected_jsonl, _file_transaction_lock
+from .secret_registry import redact_registered, register_secret
 from .trace_sink import TraceSink, get_trace_sink, shared_path_lock
 
 _TRACE_ENV = "KIRO_BYO_RUNTIME_TRACE"
@@ -70,6 +71,9 @@ def _redact_text(value: str) -> str:
             return match.group(0)
         return f"{match.group(1)}{match.group(2)}=<redacted>"
 
+    # Resolved credential literals first: they may appear under unexpected
+    # keys or inside exception text, where field-name rules cannot see them.
+    value = redact_registered(value)
     value = _URL_USERINFO_RE.sub(r"\1<redacted>@", value)
     value = _QUERY_PARAM_RE.sub(mask_query, value)
     return _HEADER_FRAGMENT_RE.sub(r"\1\2<redacted>", value)
@@ -96,6 +100,7 @@ def provider_error_detail(exc: BaseException, provider: Any) -> str:
             if " " in value:
                 secrets.add(value.split(" ", 1)[1])
     for secret in sorted(secrets - {""}, key=len, reverse=True):
+        register_secret(secret)
         message = message.replace(secret, "[REDACTED]")
     return _redact_text(message)[:600]
 

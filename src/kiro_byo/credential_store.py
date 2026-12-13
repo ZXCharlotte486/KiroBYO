@@ -23,6 +23,8 @@ import sys
 from dataclasses import dataclass, field
 from typing import Protocol
 
+from .diagnostics.secret_registry import register_secret
+
 
 class CredentialStoreError(RuntimeError):
     pass
@@ -65,6 +67,12 @@ def is_sensitive_header(name: str) -> bool:
 
 
 def encode_provider_secrets(secrets: ProviderSecrets) -> str:
+    register_secret(secrets.api_key)
+    for name, value in secrets.headers.items():
+        if is_sensitive_header(name):
+            register_secret(value)
+            if isinstance(value, str) and " " in value:
+                register_secret(value.split(" ", 1)[1])
     return json.dumps(
         {
             "version": _SECRET_SCHEMA_VERSION,
@@ -84,8 +92,10 @@ def decode_provider_secrets(value: str | None) -> ProviderSecrets:
     except json.JSONDecodeError:
         # Compatibility with an early/simple store that contained only the API
         # key as the raw credential value.
+        register_secret(value)
         return ProviderSecrets(api_key=value)
     if not isinstance(raw, dict):
+        register_secret(value)
         return ProviderSecrets(api_key=value)
     api_key = raw.get("api_key", "")
     if not isinstance(api_key, str):
@@ -96,6 +106,14 @@ def decode_provider_secrets(value: str | None) -> ProviderSecrets:
         if isinstance(headers_raw, dict)
         else {}
     )
+    # Register the decoded literals, not the JSON envelope: traces and provider
+    # errors usually expose the key or a header value on its own.
+    register_secret(api_key)
+    for name, value in headers.items():
+        if is_sensitive_header(name):
+            register_secret(value)
+            if " " in value:
+                register_secret(value.split(" ", 1)[1])
     return ProviderSecrets(api_key=api_key, headers=headers)
 
 
@@ -294,11 +312,14 @@ class MacOSKeychainStore:
         return proc.stdout.rstrip("\n")
 
     def set(self, ref: str, value: str) -> None:
-        # Apple's security(1) does not provide a stdin form for -w.  This is kept
-        # behind the CredentialStore abstraction so a future native Security
-        # framework implementation can replace it without touching providers/UI.
+        # Omit the -w argument so security(1) prompts on stdin instead of
+        # exposing the credential in argv (visible to ps). It asks twice:
+        # value and confirmation. This stays behind the CredentialStore
+        # abstraction so a native Security framework implementation can replace
+        # it without touching providers/UI.
         proc = subprocess.run(
-            ["security", "add-generic-password", "-U", "-s", self.SERVICE, "-a", ref, "-w", value],
+            ["security", "add-generic-password", "-U", "-s", self.SERVICE, "-a", ref, "-w"],
+            input=f"{value}\n{value}\n",
             stdout=subprocess.DEVNULL,
             stderr=subprocess.PIPE,
             text=True,
