@@ -54,8 +54,21 @@ def inference_observation():
         _inference_pending.reset(token)
 
 
+# HTTP statuses that definitively reject the inference request: the endpoint
+# answered *instead of* accepting the completion, so no upstream execution can
+# be ambiguous. 413/414/415/431 are request-shape rejections (an oversized
+# long conversation lands here); 402 is a billing refusal. A 3xx that surfaced
+# as an error was not followed, so it never reached a completion either.
+# Overload statuses such as 529 stay outside this set: a server-side overload
+# response does not prove the request produced no execution.
+_DEFINITE_REJECTION_STATUSES = frozenset({
+    400, 401, 402, 403, 404, 409, 410, 413, 414, 415, 422, 429, 431,
+})
+
+
 def _known_rejection(status: int) -> bool:
-    return status in {400, 401, 403, 404, 409, 410, 422, 429}
+    """True when the endpoint rejected the request without starting work."""
+    return 300 <= status < 400 or status in _DEFINITE_REJECTION_STATUSES
 
 
 # An authorized specialist operation may use multiple paid requests. Keep a
@@ -280,7 +293,7 @@ def provider_http_failure(exc: urllib.error.HTTPError, error_type: type[Provider
         failure.category = "auth"
         failure.failover_allowed = False
         failure.credential_failover_allowed = exc.code == 401
-    elif exc.code in {400, 404, 422}:
+    elif exc.code in {400, 402, 404, 409, 410, 413, 414, 415, 422, 431}:
         failure.category = "request_rejected"
         failure.failover_allowed = False
     elif exc.code in {408, 429, 500, 502, 503, 504, 529}:

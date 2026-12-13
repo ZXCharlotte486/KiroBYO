@@ -11,6 +11,8 @@ from contextlib import ExitStack
 from dataclasses import dataclass
 from typing import Any, Callable
 from ..state_io import _file_transaction_lock
+from .steering import prepare_turn_steering
+from .turn_recovery import no_side_effect_receipt
 
 
 @dataclass(frozen=True)
@@ -87,16 +89,22 @@ def admit_prompt(ports: PromptAdmissionPorts, req_id: Any, params: dict[str, Any
             # binding. Do not clear a cancellation belonging to retirement.
             with session.state_lock:
                 if session.retired or ports.disconnected():
-                    ports.result(req_id, {"stopReason": "cancelled"})
+                    # No turn was admitted, so no tool could have run.
+                    ports.result(req_id, {
+                        "stopReason": "cancelled",
+                        "_meta": no_side_effect_receipt(),
+                    })
                     return
                 if session.cancel_requested_at < t_prompt:
                     session.cancel_event.clear()
                     session.cancel_source = ""
                     session.cancel_requested_at = 0.0
-                session.steer_event.clear()
-                session.steer_restart_pending = False
-                session.steer_queue.clear()
-                session.steer_pending_ids.clear()
+                # A new turn may not inherit a previous turn's unconsumed queue
+                # or unconfirmed injection. prepare_turn_steering withdraws
+                # only never-effective entries and keeps completed receipts so
+                # a retried messageId remains idempotent. Receipts are
+                # process-local; they are not persisted user decisions.
+                prepare_turn_steering(session)
                 session.steer_accepting = not session.cancel_event.is_set()
                 session.turn_started_at = t_prompt
                 session.active_turn = True
@@ -104,7 +112,11 @@ def admit_prompt(ports: PromptAdmissionPorts, req_id: Any, params: dict[str, Any
                 resume_run_id = str(params.get("_kiro_resume_run_id") or "")
                 recovery_strategy = str(params.get("_kiro_recovery_strategy") or "")
                 if session.cancel_event.is_set() or session.retired:
-                    ports.result(req_id, {"stopReason": "cancelled"})
+                    # Cancelled before execute; no tool was admitted.
+                    ports.result(req_id, {
+                        "stopReason": "cancelled",
+                        "_meta": no_side_effect_receipt(),
+                    })
                 else:
                     purpose = ports.utility_purpose(session, params)
                     with session.state_lock:
@@ -125,7 +137,10 @@ def admit_prompt(ports: PromptAdmissionPorts, req_id: Any, params: dict[str, Any
                         session.cancel_source = ""
                     session.steer_accepting = False
                     session.turn_started_at = 0.0
-                # Both locks remain owned during steering settlement.
+                # Both locks remain owned during steering settlement. Clear
+                # first so never-consumed guidance is withdrawn (and reported)
+                # before this turn's injected receipts are confirmed. Confirm
+                # runs even if notification fails, so no turn ledger leaks.
                 try:
                     ports.clear_steers(session)
                 finally:

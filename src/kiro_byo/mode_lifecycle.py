@@ -18,6 +18,7 @@ from typing import Any, Iterator
 
 from .mode_registry import MODE_PLUGIN_API_VERSION
 from .modes import reserved_mode_ids
+from .platform import current_platform
 from .policy_packs import (
     PolicyPack, PolicyPackError, _require_id, parse_policy_pack, policy_pack_dir,
 )
@@ -57,14 +58,13 @@ def _atomic_write(path: Path, payload: bytes) -> None:
             file.write(payload)
             file.flush()
             os.fsync(file.fileno())
-        os.replace(tmp_name, path)
-        # Best effort directory fsync; not supported by all platforms.
-        if os.name == "posix":
-            dfd = os.open(path.parent, os.O_RDONLY)
-            try:
-                os.fsync(dfd)
-            finally:
-                os.close(dfd)
+        adapter = current_platform()
+        # One attempt preserves this module's historical behaviour: unlike the
+        # durable-state ledger, the Mode lifecycle never retried os.replace.
+        adapter.atomic_replace(tmp_name, path, attempts=1)
+        # Directory fsync is a no-op on Windows and raises on POSIX filesystems
+        # that cannot sync a directory, matching the original exception policy.
+        adapter.fsync_directory(path.parent)
     finally:
         if os.path.exists(tmp_name):
             os.unlink(tmp_name)
@@ -72,7 +72,15 @@ def _atomic_write(path: Path, payload: bytes) -> None:
 
 @contextmanager
 def _mode_lock(mode_id: str) -> Iterator[None]:
-    """Per-Mode cross-process advisory lock on Windows and POSIX."""
+    """Per-Mode cross-process advisory lock on Windows and POSIX.
+
+    ``timeout=None`` selects the OS blocking primitive exactly as before:
+    POSIX ``flock(LOCK_EX)`` blocks indefinitely; Windows ``LK_LOCK`` retries
+    internally for roughly ten seconds and then raises ``OSError`` rather than
+    waiting forever. The lock file keeps its name and is never unlinked. No
+    sentinel byte is written, so new lock files stay empty; older ``"0"``
+    files remain compatible.
+    """
     path = policy_pack_dir()
     # Both the custom Mode manager and first-party ZIP lifecycle use this
     # cross-process lock. A redirected lock directory must not cause writes
@@ -82,26 +90,8 @@ def _mode_lock(mode_id: str) -> Iterator[None]:
     path.mkdir(parents=True, exist_ok=True)
     lock_path = path / f".{mode_id}.lck"
     _assert_regular(lock_path)
-    with lock_path.open("a+b") as f:
-        f.seek(0, os.SEEK_END)
-        if f.tell() == 0:
-            f.write(b"0")
-            f.flush()
-        if os.name == "nt":
-            import msvcrt
-            f.seek(0)
-            msvcrt.locking(f.fileno(), msvcrt.LK_LOCK, 1)
-        else:
-            import fcntl
-            fcntl.flock(f.fileno(), fcntl.LOCK_EX)
-        try:
-            yield
-        finally:
-            if os.name == "nt":
-                f.seek(0)
-                msvcrt.locking(f.fileno(), msvcrt.LK_UNLCK, 1)
-            else:
-                fcntl.flock(f.fileno(), fcntl.LOCK_UN)
+    with current_platform().file_lock(lock_path, timeout=None):
+        yield
 
 
 def _parse_existing(payload: bytes, mode_id: str) -> tuple[dict[str, Any], PolicyPack]:

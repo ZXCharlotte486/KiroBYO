@@ -101,15 +101,59 @@ EXTENSION_STEER_CLEAR = "_session/steer/clear"
 # lifecycle methods are advertised separately below.
 EXTENSION_COMPACT = "_kiro/session/compact"
 
+# Opt-in visible-streaming capability: ``_meta.kiro.streaming.visible.v1``.
+# The agent advertises it in ``initialize`` only when the operator enables it,
+# and a host opts in by mirroring the same path in session ``_meta``. Both
+# sides must agree; an absent or malformed declaration means "not negotiated".
+VISIBLE_STREAMING_GROUP = "streaming"
+VISIBLE_STREAMING_NAME = "visible"
+VISIBLE_STREAMING_VERSION = "v1"
 
-def initialize_result() -> dict[str, Any]:
+
+def visible_streaming_declaration() -> dict[str, Any]:
+    """Return the capability payload nested under ``_meta.kiro``."""
+    return {
+        VISIBLE_STREAMING_GROUP: {
+            VISIBLE_STREAMING_NAME: {VISIBLE_STREAMING_VERSION: True},
+        }
+    }
+
+
+def host_declares_visible_streaming(meta: Any) -> bool:
+    """Whether a host explicitly opted into visible streaming for a session.
+
+    The check is intentionally strict: only a literal ``True`` at the agreed
+    path counts. Partial, misspelled or truthy-string payloads fail closed.
+    """
+    kiro = meta.get("kiro") if isinstance(meta, dict) else None
+    group = kiro.get(VISIBLE_STREAMING_GROUP) if isinstance(kiro, dict) else None
+    named = group.get(VISIBLE_STREAMING_NAME) if isinstance(group, dict) else None
+    return isinstance(named, dict) and named.get(VISIBLE_STREAMING_VERSION) is True
+
+
+def initialize_result(*, visible_streaming: bool = False) -> dict[str, Any]:
     """Return the capabilities Kiro BYO actually implements.
 
     Do not add a method here until its behavior is covered by protocol tests.
     In particular, fork is omitted rather than guessed. additionalDirectories
     is advertised because the runtime enforces it as part of the filesystem root
     set on new/load/resume, matching stable ACP v1 semantics.
+
+    ``visible_streaming`` is opt-in and defaults to ``False`` so the wire
+    advertisement stays byte-identical to the final-only baseline.
     """
+    kiro_meta: dict[str, Any] = {
+        "extensionMethods": [EXTENSION_STEER, EXTENSION_COMPACT, EXTENSION_STEER_CLEAR],
+        # Opt-in host correlation, not a Crew scheduler capability.
+        "workCorrelation": {
+            "version": 1,
+            "bindMethod": "_kiro/work/bind",
+            "promptMetadata": "_meta.kiro.byoWorkLink",
+            "scope": "diagnostic_only",
+        },
+    }
+    if visible_streaming:
+        kiro_meta.update(visible_streaming_declaration())
     return {
         "protocolVersion": PROTOCOL_VERSION,
         "agentCapabilities": {
@@ -126,18 +170,7 @@ def initialize_result() -> dict[str, Any]:
                 "close": {},
                 "additionalDirectories": {},
             },
-            "_meta": {
-                "kiro": {
-                    "extensionMethods": [EXTENSION_STEER, EXTENSION_COMPACT, EXTENSION_STEER_CLEAR],
-                    # Opt-in host correlation, not a Crew scheduler capability.
-                    "workCorrelation": {
-                        "version": 1,
-                        "bindMethod": "_kiro/work/bind",
-                        "promptMetadata": "_meta.kiro.byoWorkLink",
-                        "scope": "diagnostic_only",
-                    },
-                }
-            },
+            "_meta": {"kiro": kiro_meta},
         },
         "authMethods": [],
         "agentInfo": {

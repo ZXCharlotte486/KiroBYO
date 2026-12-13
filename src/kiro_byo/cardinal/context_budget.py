@@ -19,6 +19,12 @@ class ContextBudgetExceeded(ProviderError):
 
 SUMMARY_PREFIX = "Compacted conversation summary:\n"
 _MIN_TOOL_EXCERPT_CHARS = 256
+HISTORICAL_TOOL_RESULT_MARKER = "\n[Older tool output shortened for context]\n"
+ACTIVE_TOOL_RESULT_MARKER = (
+    "\n[Earlier tool output in this turn shortened to fit the context budget. "
+    "Re-read a narrower range for the omitted detail.]\n"
+)
+ACTIVE_TOOL_RESULT_TAIL_KEPT = 2
 
 
 @dataclass(frozen=True)
@@ -31,6 +37,7 @@ class ContextProjection:
     clipped_tools: int
     before_breakdown: dict[str, int] | None = None
     after_breakdown: dict[str, int] | None = None
+    active_clipped: int = 0
 
 
 def _token_estimate(value: Any) -> int:
@@ -52,12 +59,19 @@ def _token_estimate(value: Any) -> int:
     return 2
 
 
-def _clip_tool(row: dict[str, Any], limit: int) -> dict[str, Any]:
+def _clip_tool(row: dict[str, Any], limit: int, *, marker: str = HISTORICAL_TOOL_RESULT_MARKER) -> dict[str, Any]:
     content = row.get("content")
     if row.get("role") != "tool" or not isinstance(content, str) or len(content) <= limit:
         return row
     kept = limit // 2
-    return {**row, "content": content[:kept] + "\n[Older tool output shortened for context]\n" + content[-kept:]}
+    clipped = content[:kept] + marker + content[-kept:]
+    # A short result close to the cap can grow once the marker is added. Never
+    # spend more context than the original row; leaving it untouched also keeps
+    # each row's cost monotonically non-decreasing in the cap, which the
+    # binary searches below rely on.
+    if len(clipped) >= len(content):
+        return row
+    return {**row, "content": clipped}
 
 
 def _without_continuation(row: dict[str, Any]) -> dict[str, Any]:
@@ -124,8 +138,75 @@ def project_context(
         return costs[index] if row is messages[index] else 8 + _token_estimate(row)
 
     after = overhead + sum(row_cost(index, stateless[index]) for index in pinned)
+    active_clipped = 0
     if after > budget:
-        raise ContextBudgetExceeded("Current instructions, input and tools exceed this model's context budget.")
+        # The whole active turn is pinned, so this used to fail outright. Before
+        # giving up, shorten only string tool results from this turn. Keep the
+        # newest results intact in the first pass and allow clipping them too in
+        # the second pass. Other roles and media content are never touched.
+        active_tool_indexes = [
+            index for index in sorted(pinned)
+            if index >= active_from and stateless[index].get("role") == "tool"
+            and isinstance(stateless[index].get("content"), str)
+        ]
+        base_after = after
+
+        def fit_active_cap(indexes: list[int]) -> tuple[int, int] | None:
+            """Find the largest uniform excerpt cap whose result fits the budget."""
+            if not indexes:
+                return None
+            largest = max(len(stateless[index]["content"]) for index in indexes)
+            if largest <= _MIN_TOOL_EXCERPT_CHARS:
+                return None
+            unclipped = base_after - sum(row_cost(index, stateless[index]) for index in indexes)
+            max_share = budget - unclipped
+            if max_share <= 0:
+                return None
+            low = _MIN_TOOL_EXCERPT_CHARS
+            high = min(largest - 1, 3 * max_share + 1)
+            best: int | None = None
+            while low <= high:
+                cap = (low + high) // 2
+                candidate_after = base_after
+                for index in indexes:
+                    original = stateless[index]
+                    candidate = _clip_tool(original, cap, marker=ACTIVE_TOOL_RESULT_MARKER)
+                    if candidate is not original:
+                        candidate_after += row_cost(index, candidate) - row_cost(index, original)
+                if candidate_after <= budget:
+                    best = cap
+                    low = cap + 1
+                else:
+                    high = cap - 1
+            if best is None:
+                return None
+            result_after = base_after
+            for index in indexes:
+                original = stateless[index]
+                candidate = _clip_tool(original, best, marker=ACTIVE_TOOL_RESULT_MARKER)
+                if candidate is not original:
+                    result_after += row_cost(index, candidate) - row_cost(index, original)
+            return best, result_after
+
+        choice: tuple[int, int, list[int]] | None = None
+        if len(active_tool_indexes) > ACTIVE_TOOL_RESULT_TAIL_KEPT:
+            older = active_tool_indexes[:-ACTIVE_TOOL_RESULT_TAIL_KEPT]
+            fitted = fit_active_cap(older)
+            if fitted is not None:
+                choice = fitted[0], fitted[1], older
+        if choice is None:
+            fitted = fit_active_cap(active_tool_indexes)
+            if fitted is not None:
+                choice = fitted[0], fitted[1], active_tool_indexes
+        if choice is not None:
+            cap, after, indexes = choice
+            for index in indexes:
+                candidate = _clip_tool(stateless[index], cap, marker=ACTIVE_TOOL_RESULT_MARKER)
+                if candidate is not stateless[index]:
+                    stateless[index] = candidate
+                    active_clipped += 1
+        if after > budget:
+            raise ContextBudgetExceeded("Current instructions, input and tools exceed this model's context budget.")
     profile_fallback: tuple[int, dict[str, Any], int] | None = None
     if retain_crew_session_context:
         # Crew's initial user-role ACP message may include [SESSION CONTEXT]
@@ -224,4 +305,4 @@ def project_context(
             projected.insert(sum(i < index for i in kept), reference)
             account(after_breakdown, index, reference, cost)
     return ContextProjection(projected, budget, before, after, len(messages) - len(kept), clipped,
-                             before_breakdown, after_breakdown)
+                             before_breakdown, after_breakdown, active_clipped)

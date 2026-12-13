@@ -62,6 +62,7 @@ from ..protocol import (
 )
 from ..diagnostics.telemetry import TurnTelemetry, TurnTelemetryStore, now_timestamp
 from ..diagnostics.runtime_trace import RuntimeTraceStore
+from ..runtime.provider_round_projection import VISIBLE_STREAMING_OFF, visible_streaming_mode
 from ..cardinal.reasoning_control import transport_effort_level
 from ..session.session_events import (
     append_lifecycle,
@@ -88,6 +89,7 @@ from .acp_dispatch import ACP_REQUEST_HANDLERS
 from .acp_collaboration_dispatch import AcpCollaborationDispatchMixin
 from .acp_worker import AcpAgentCatalog
 from .acp_wire_output import AcpWireOutputMixin, OutboundTransportError
+from .acp_errors import INVALID_PARAMS, classify_exception, error_message, sanitized_error_site
 from ..runtime.workspace_manager import WorkspaceError, WorkspaceManager
 from .acp_conformance import conformance_report
 from ..cardinal.recovery_policy import RecoveryPolicy
@@ -105,10 +107,23 @@ ECHO_MODELS: tuple[tuple[str, str], ...] = (
     (MODEL_UPPER, "Kiro BYO Echo (uppercase)"),
 )
 
+# Stable, content-free reasons for selection governance failures. These are
+# diagnostics, never authorization: selection_kind/source remain authoritative.
+MODEL_UNAVAILABLE = "model_unavailable"
+MODEL_EXCLUDED_FOR_CHAT = "excluded_for_chat"
+MODEL_UNKNOWN = "unknown_model"
+
 
 from . import acp_runtime_metadata
 
 from . import acp_client_requests
+
+# Crew sends one JSON-RPC object per line. This is a crash guard, not a
+# business limit: ACP prompts may legitimately carry large content blocks, so
+# the ceiling stays generous. The preflight and worker readers already bound
+# their own pipes at 1 MiB.
+_MAX_INBOUND_FRAME_CHARS = 32 * 1024 * 1024
+
 
 class AcpServer(AcpCollaborationDispatchMixin, AcpWireOutputMixin, ReasoningOptionsMixin, SessionCompactionMixin, AcpToolBridgeMixin, SessionLifecycleMixin, RunRecoveryMixin, SessionStoreMixin, TurnRunnerMixin):
     @staticmethod
@@ -531,6 +546,57 @@ class AcpServer(AcpCollaborationDispatchMixin, AcpWireOutputMixin, ReasoningOpti
             return selected.type_id
         return pack.default_policy if fallback else None
 
+    @staticmethod
+    def _explicit_concrete_model_request(config: KiroByoConfig, requested: str) -> bool:
+        """Whether the host named a concrete model that cannot serve this chat.
+
+        Conservative by design: empty requests, Type/Form ids, the Auto
+        sentinel and echo-mode ids are different selection semantics and keep
+        their existing handling. A model that exists but is excluded from chat
+        still counts: the host named it explicitly and a silent default would
+        misrepresent the choice.
+        """
+        value = str(requested or "").strip()
+        if not value or not config.models:
+            return False
+        if value.lower() == "auto" or value in {MODEL_ECHO, MODEL_UPPER}:
+            return False
+        if parse_type_selection(value) is not None:
+            return False
+        return config.resolve_model(value) is None
+
+    @staticmethod
+    def _model_unavailable_availability(config: KiroByoConfig, requested: str) -> str:
+        if config.models and config.resolve_catalogue_identity(requested) is not None:
+            return MODEL_EXCLUDED_FOR_CHAT
+        return MODEL_UNKNOWN
+
+    @staticmethod
+    def _error_site_here() -> str:
+        """Actual call site for errors returned without an exception.
+
+        Protocol validation failures have no traceback, so the emitting frame
+        is the honest origin. The location is content-free.
+        """
+        try:
+            frame = sys._getframe(1)
+        except (AttributeError, ValueError):
+            return "unknown"
+        return f"{os.path.basename(frame.f_code.co_filename)}:{frame.f_lineno}:{frame.f_code.co_name}"
+
+    @staticmethod
+    def _exception_error_site(exc: BaseException) -> str:
+        """Prefer an explicit construction site, else the traceback fallback.
+
+        Delegated layers may attach their own sanitised ``error_site``. Never
+        invent one: fall back to the innermost traceback frame and finally to
+        an explicit sentinel so the diagnostic field is never empty.
+        """
+        explicit = getattr(exc, "error_site", "")
+        if isinstance(explicit, str) and explicit.strip():
+            return explicit.strip()
+        return sanitized_error_site(exc) or "unknown"
+
     @classmethod
     def _selection_kind_for(cls, config: KiroByoConfig, selection: str) -> str:
         return "type" if cls._type_for_selection(config, selection, fallback=False) is not None else "concrete"
@@ -875,10 +941,21 @@ class AcpServer(AcpCollaborationDispatchMixin, AcpWireOutputMixin, ReasoningOpti
         old_session = self._get_session(session_id)
         config = self._config()
         fallback_selection = default_type_selection_id(config) if config.models and config.mode_pack != "core" else self.default_model(config)
-        model_id = str(record.get("model") or "").strip() or fallback_selection
+        stored_model = str(record.get("model") or "").strip()
+        model_id = stored_model or fallback_selection
         stored_selection_source = str(record.get("selection_source") or "restored_legacy")
         selection_source = stored_selection_source
         selection_requested = str(record.get("selection_requested") or "")
+        # A stored concrete model that cannot resolve is replaced by the
+        # declared default. Record why so the replacement stays observable and
+        # never looks like the user's own choice.
+        restore_fallback_from = ""
+        restore_fallback_reason = ""
+        # A pin inherited from a non-form source is rejected rather than
+        # silently substituted with a billable model. Keep the evidence.
+        restore_rejected_pin = ""
+        restore_rejected_kind = ""
+        restore_rejected_reason = ""
         background_mode_pack = str(record.get("background_mode_pack") or "")
         background_mode_type = str(record.get("background_mode_type") or "")
         effort = str(record.get("effort") or "")
@@ -900,6 +977,8 @@ class AcpServer(AcpCollaborationDispatchMixin, AcpWireOutputMixin, ReasoningOpti
         else:
             resolved = config.resolve_model(model_id)
             if resolved is None:
+                restore_fallback_from = model_id
+                restore_fallback_reason = self._model_unavailable_availability(config, model_id)
                 model_id = fallback_selection
                 selection_source = "restore_fallback"
                 if config.models and config.mode_pack != "core":
@@ -998,10 +1077,23 @@ class AcpServer(AcpCollaborationDispatchMixin, AcpWireOutputMixin, ReasoningOpti
             selection_source = "host_session_restore" if model_id else "nonform_unavailable"
             selected_type = None
             background_mode_pack = background_mode_type = ""
+            if not model_id and selection_requested:
+                # Restore re-runs form admission. A Form/Type pin can only come
+                # from a form source; reject it openly instead of materialising
+                # a billable model the source never asked for.
+                restore_rejected_pin = selection_requested
+                if parse_type_selection(selection_requested) is not None or selection_requested.lower() == "auto":
+                    restore_rejected_kind = "form"
+                    restore_rejected_reason = "nonform_source_rejects_form_pin"
+                else:
+                    restore_rejected_kind = "concrete"
+                    restore_rejected_reason = "nonform_source_pin_unavailable"
             if model_id != str(record.get("model") or ""):
                 effort = self._effort_default(model[1] if model else None)
                 thinking_mode = self._thinking_default(model[1] if model else None)
                 effort_user_set = thinking_user_set = False
+        restore_fallback_data: dict[str, Any] | None = None
+        restore_rejected_data: dict[str, Any] | None = None
         with session_candidate(release=self._release_session_resources,
                                current=self._get_session, trace=self.trace) as candidate:
             candidate.mcp = mcp = None if (host_options.side_read_only or agent.denies_all_tools) else self._mcp_from_params(
@@ -1050,6 +1142,9 @@ class AcpServer(AcpCollaborationDispatchMixin, AcpWireOutputMixin, ReasoningOpti
                 storage_revision=int(record.get("storage_revision", 0)),
                 storage_loaded=True,
             )
+            session.visible_streaming_negotiated = (
+                adapter_for_session_params(params).supports_visible_streaming(params)
+            )
             self._normalize_session_reasoning(
                 session,
                 resolved[1] if resolved is not None else None,
@@ -1067,6 +1162,33 @@ class AcpServer(AcpCollaborationDispatchMixin, AcpWireOutputMixin, ReasoningOpti
                     "host_adapter": adapter_for_session_params(params).name,
                 },
             )
+            if restore_fallback_from and stored_model and session.selection_source == "restore_fallback":
+                attribution = self._session_attribution_payload(session, stage="restore")
+                restore_fallback_data = {
+                    "requested_model": restore_fallback_from,
+                    "final_model": session.model,
+                    "final_selection_kind": session.selection_kind,
+                    "final_selection_source": session.selection_source,
+                    "stored_selection_source": stored_selection_source,
+                    "reason": restore_fallback_reason,
+                    "request_source": attribution["request_source"],
+                    "request_source_basis": attribution["request_source_basis"],
+                }
+                append_lifecycle(session, "selection/restore_fallback", dict(restore_fallback_data))
+            elif restore_rejected_pin and session.selection_source == "nonform_unavailable":
+                attribution = self._session_attribution_payload(session, stage="restore")
+                restore_rejected_data = {
+                    "requested_model": restore_rejected_pin,
+                    "final_model": session.model,
+                    "rejected_kind": restore_rejected_kind,
+                    "reason": restore_rejected_reason,
+                    "stored_selection_source": stored_selection_source,
+                    "selection_source": session.selection_source,
+                    "request_source": attribution["request_source"],
+                    "request_source_basis": attribution["request_source_basis"],
+                    "form_allowed": attribution["form_allowed"],
+                }
+                append_lifecycle(session, "selection/form_pin_rejected", dict(restore_rejected_data))
             # A fresh privacy restriction or host binding is durable before we
             # acknowledge it. An unchanged ordinary load remains read-only.
             privacy_changed = host_options.confirmed and host_options.record() != record.get("crew_privacy")
@@ -1079,6 +1201,10 @@ class AcpServer(AcpCollaborationDispatchMixin, AcpWireOutputMixin, ReasoningOpti
         self._runtime_event(
             "selection.resolved", session, data=self._selection_truth_payload(session, config)
         )
+        if restore_fallback_data is not None:
+            self._runtime_event("selection.restore_fallback", session, data=restore_fallback_data)
+        elif restore_rejected_data is not None:
+            self._runtime_event("selection.form_pin_rejected", session, data=restore_rejected_data)
         if replay:
             self._replay_session_history(session)
         return session, config
@@ -1379,7 +1505,10 @@ class AcpServer(AcpCollaborationDispatchMixin, AcpWireOutputMixin, ReasoningOpti
 
     def _handle_initialize_request(self, req_id: Any, params: dict[str, Any]) -> None:
         del params
-        self.result(req_id, initialize_result())
+        self.result(
+            req_id,
+            initialize_result(visible_streaming=visible_streaming_mode() != VISIBLE_STREAMING_OFF),
+        )
         self._initialize_responded.set()
 
     def _handle_connection_configuration_request(self, req_id: Any, params: dict[str, Any]) -> None:
@@ -1460,6 +1589,27 @@ class AcpServer(AcpCollaborationDispatchMixin, AcpWireOutputMixin, ReasoningOpti
                 elif requested_model.lower() == "auto" and config.models and config.mode_pack != "core":
                     selection_requested = "auto"
                     selected_model = default_type_selection_id(config)
+                elif (not host_options_pending
+                      and session_form_allowed(SimpleNamespace(
+                          agent=agent, host_options=host_options, host_work_link=host_work_link,
+                      ))
+                      and self._explicit_concrete_model_request(config, requested_model)):
+                    # An explicit concrete request that cannot serve this chat
+                    # must not silently become the default model: that would
+                    # misrepresent the host's choice to the user. Utility roles
+                    # and non-form handles keep their own explicit paths below.
+                    self.error(
+                        req_id,
+                        INVALID_PARAMS.code,
+                        f"requested model is unavailable: {requested_model}",
+                        data={
+                            "reason_code": MODEL_UNAVAILABLE,
+                            "requested_model": requested_model,
+                            "availability": self._model_unavailable_availability(config, requested_model),
+                            "error_site": self._error_site_here(),
+                        },
+                    )
+                    return
             selected_type = self._type_for_selection(config, selected_model) if config.models else None
             if selected_type is not None:
                 selected_model = type_selection_id(config.mode_pack, selected_type)
@@ -1530,6 +1680,7 @@ class AcpServer(AcpCollaborationDispatchMixin, AcpWireOutputMixin, ReasoningOpti
                 mcp=mcp,
                 native=native,
             )
+            session.visible_streaming_negotiated = host_adapter.supports_visible_streaming(params)
             if host_work_link:
                 bind_work_link(session, host_work_link)
             append_lifecycle(
@@ -1975,26 +2126,31 @@ class AcpServer(AcpCollaborationDispatchMixin, AcpWireOutputMixin, ReasoningOpti
                 self.handle(msg)
             else:
                 self.handle(msg, received_at=received_at)
-        except SessionBusyError as exc:
-            req_id = msg.get("id")
-            if req_id is not None:
-                self.error(req_id, -32002, str(exc))
         except Exception as exc:
             req_id = msg.get("id")
-            # Sanitised source location makes otherwise opaque -32603 errors
-            # actionable without logging prompt text, provider payloads or keys.
-            import traceback
-            frames = traceback.extract_tb(exc.__traceback__)
-            last = frames[-1] if frames else None
-            site = (f"{last.filename.replace(chr(92), '/').rsplit('/', 1)[-1]}:"
-                    f"{last.lineno}:{last.name}") if last else "unknown"
-            self.trace(
-                f"unhandled ACP error method={msg.get('method')!r} id={req_id!r}: "
-                f"{type(exc).__name__} site={site}"
+            request_session_id = (
+                str(params.get("sessionId"))
+                if isinstance(params, dict) and params.get("sessionId")
+                else None
             )
+            spec = classify_exception(exc, session_id=request_session_id)
+            # Sanitised source location makes otherwise opaque errors actionable
+            # without logging prompt text, provider payloads or keys. Session
+            # busy is expected control flow and stays out of diagnostics.
+            site = self._exception_error_site(exc)
+            if not isinstance(exc, SessionBusyError):
+                self.trace(
+                    f"unhandled ACP error method={msg.get('method')!r} id={req_id!r}: "
+                    f"{type(exc).__name__} reason={spec.reason_code} site={site}"
+                )
             if req_id is not None:
                 try:
-                    self.error(req_id, -32603, f"internal error: {type(exc).__name__}")
+                    self.error(
+                        req_id,
+                        spec.code,
+                        error_message(exc, spec),
+                        data={"reason_code": spec.reason_code, "error_site": site},
+                    )
                 except Exception:
                     pass
         finally:
@@ -2012,6 +2168,17 @@ class AcpServer(AcpCollaborationDispatchMixin, AcpWireOutputMixin, ReasoningOpti
             raise
         future.add_done_callback(lambda _: self._inbound_slots.release())
 
+    def _discard_oversized_inbound_frame(self) -> None:
+        """Advance stdin to the next line boundary after an over-long frame.
+
+        Reads are bounded, so a client that never terminates the line cannot
+        grow memory while we drain it.
+        """
+        while True:
+            tail = self.stdin.readline(64 * 1024)
+            if not tail or tail.endswith("\n"):
+                return
+
     def run(self) -> int:
         """Run a full-duplex stdio JSON-RPC loop.
 
@@ -2023,9 +2190,29 @@ class AcpServer(AcpCollaborationDispatchMixin, AcpWireOutputMixin, ReasoningOpti
         # send() enqueues instead of blocking the caller on the stdout pipe.
         self._start_outbound_writer()
         try:
-            for raw in self.stdin:
+            while True:
+                raw = self.stdin.readline(_MAX_INBOUND_FRAME_CHARS + 1)
+                if not raw:
+                    break
+                # Check before the oversized-frame branch: that branch returns
+                # to the read loop without touching the writer, so a dead
+                # stdout would otherwise stay unnoticed while every inbound
+                # frame is over the limit.
                 if self._outbound_failed.is_set():
                     raise OutboundTransportError("ACP stdout transport failed") from self._outbound_failure
+                if len(raw) > _MAX_INBOUND_FRAME_CHARS:
+                    # The prefix is not trustworthy JSON, so there is no id to
+                    # answer. Consume the rest of the line first: dropping only
+                    # the prefix would make the next read parse a fragment.
+                    # When the read stopped on the newline itself, the stream is
+                    # already aligned and draining would eat the next frame.
+                    if not raw.endswith("\n"):
+                        self._discard_oversized_inbound_frame()
+                    self.trace(
+                        f"inbound frame dropped pid={os.getpid()} "
+                        f"reason=oversized limit_chars={_MAX_INBOUND_FRAME_CHARS}"
+                    )
+                    continue
                 raw = raw.strip()
                 if not raw:
                     continue

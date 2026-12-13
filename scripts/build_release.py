@@ -10,6 +10,10 @@ APP_ROOT={'app.json','BUILD_INFO.json','VERSION','INSTALL.txt','install_crew.py'
 APP_DIRS={'assets','backend','config','src','ui','integration','docs'}
 APP_DOCS={'CARDINAL_CLASSIFICATION_110.md','ACCOUNT_MODULE_110.md','RESOURCE_PROVIDER_ACCOUNT_0112.md','ARCHITECTURE.md','INSTALLATION.md','LOCALIZATION.md','PLUGIN_API.md','WINDOWS.md'}
 EXCLUDE_PARTS={'__pycache__','.pytest_cache','.mypy_cache','.ruff_cache','.git','.venv','node_modules','dist','build','target'}
+# A git checkout (and a linked worktree) exposes .git/.gitignore as files.
+# They are VCS metadata, not release payload: skip them instead of treating
+# them as private artifacts, while still failing closed on other dotfiles.
+VCS_FILES={'.git','.gitignore','.gitattributes','.gitmodules'}
 EXCLUDE_SUFFIX={'.pyc','.pyo','.zip','.whl'}
 MUTABLE={'config/providers.json','config/native_tools.json','config/acp_agents.json','config/account_authorizations.json','config/tool_providers.json','config/tool_layer/providers.json'}
 PRIVATE_NAMES={'providers.json','native_tools.json','acp_agents.json','account_authorizations.json','tool_providers.json'}
@@ -24,7 +28,7 @@ def all_files():
     for p in packaging['iter_files'](ROOT, ignore=EXCLUDE_PARTS, skip_top={'data'}):
         rel=p.relative_to(ROOT)
         packaging['reject_native_experiment'](rel)
-        if not p.is_file(): continue
+        if not p.is_file() or rel.name.casefold() in VCS_FILES: continue
         key=rel.as_posix()
         if p.suffix.lower() in EXCLUDE_SUFFIX or key in MUTABLE or key.startswith('data/'): continue
         if rel.parts[0] == 'config' and (len(rel.parts) != 2 or rel.name not in packaging['PUBLIC_CONFIG_FILES']):

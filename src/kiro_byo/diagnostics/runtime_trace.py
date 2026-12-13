@@ -14,6 +14,12 @@ Trace mode is controlled by the ``KIRO_BYO_RUNTIME_TRACE`` environment variable:
     for local debugging only.
 ``off``
     Disable the runtime ledger.
+
+Writing is delegated to a :class:`~kiro_byo.diagnostics.trace_sink.TraceSink`.
+``KIRO_BYO_TRACE_SINK=async`` (default) keeps ``record()`` on the fast path with
+a bounded queue and one batched writer thread; ``sync`` restores the previous
+synchronous append as a rollback switch.  Both sinks keep the existing bounded
+retention, redaction and rotation behaviour.
 """
 from __future__ import annotations
 
@@ -28,10 +34,20 @@ from typing import Any, Mapping
 
 from ..credential_store import SENSITIVE_HEADER_NAMES, is_sensitive_header
 from ..paths import app_home
-from ..state_io import _diagnostic_tail, _append_bounded_jsonl, _clear_jsonl, _clear_unprotected_jsonl, _file_transaction_lock
+from ..state_io import _diagnostic_tail, _clear_jsonl, _clear_unprotected_jsonl, _file_transaction_lock
+from .secret_registry import redact_registered, register_secret
+from .trace_sink import TraceSink, get_trace_sink, shared_path_lock
 
 _TRACE_ENV = "KIRO_BYO_RUNTIME_TRACE"
+_TRACE_SINK_ENV = "KIRO_BYO_TRACE_SINK"
 _VALID_MODES = frozenset({"off", "metadata", "full"})
+_VALID_SINKS = frozenset({"async", "sync"})
+# Reads flush queued rows first, but stay well inside Crew's 10 s getState
+# budget. On timeout the persisted prefix is returned instead of blocking.
+_READ_FLUSH_TIMEOUT_SECONDS = 2.0
+# Clear is an explicit destructive action: give queued rows more time to land
+# so a late writer cannot resurrect events the caller just removed.
+_CLEAR_FLUSH_TIMEOUT_SECONDS = 15.0
 _SECRET_KEYS = frozenset({
     "api_key", "apikey", "authorization", "proxy-authorization", "x-api-key",
     "token", "access_token", "refresh_token", "password", "secret", "client_secret",
@@ -55,6 +71,9 @@ def _redact_text(value: str) -> str:
             return match.group(0)
         return f"{match.group(1)}{match.group(2)}=<redacted>"
 
+    # Resolved credential literals first: they may appear under unexpected
+    # keys or inside exception text, where field-name rules cannot see them.
+    value = redact_registered(value)
     value = _URL_USERINFO_RE.sub(r"\1<redacted>@", value)
     value = _QUERY_PARAM_RE.sub(mask_query, value)
     return _HEADER_FRAGMENT_RE.sub(r"\1\2<redacted>", value)
@@ -66,6 +85,12 @@ def trace_mode() -> str:
     return raw if raw in _VALID_MODES else "metadata"
 
 
+def trace_sink_kind() -> str:
+    """Return ``async`` (default) or the ``sync`` rollback write path."""
+    raw = os.environ.get(_TRACE_SINK_ENV, "async").strip().lower()
+    return raw if raw in _VALID_SINKS else "async"
+
+
 def provider_error_detail(exc: BaseException, provider: Any) -> str:
     message = str(exc)
     secrets = {str(getattr(provider, "api_key", "") or "")}
@@ -75,6 +100,7 @@ def provider_error_detail(exc: BaseException, provider: Any) -> str:
             if " " in value:
                 secrets.add(value.split(" ", 1)[1])
     for secret in sorted(secrets - {""}, key=len, reverse=True):
+        register_secret(secret)
         message = message.replace(secret, "[REDACTED]")
     return _redact_text(message)[:600]
 
@@ -110,22 +136,49 @@ class RuntimeTraceStore:
     """Bounded, thread-safe JSONL runtime event stream."""
 
     DEFAULT_MAX_RECORDS = 2_000
-    _locks: dict[str, threading.Lock] = {}
-    _locks_guard = threading.Lock()
 
     def __init__(self, path: Path | None = None, *, max_records: int = DEFAULT_MAX_RECORDS) -> None:
         self.path = path or (app_home() / "data" / "runtime_trace" / "events.jsonl")
         self.max_records = max(100, min(int(max_records), 20_000))
-        try:
-            key = str(self.path.resolve())
-        except OSError:
-            key = str(self.path)
-        with self._locks_guard:
-            self._lock = self._locks.setdefault(key, threading.Lock())
+        # Shared with the sink's writer thread so reads never observe a batch
+        # mid-append, and with other stores targeting the same file.
+        self._lock = shared_path_lock(self.path)
+        self._sinks: dict[str, TraceSink] = {}
+        self._sinks_lock = threading.Lock()
 
     @property
     def mode(self) -> str:
         return trace_mode()
+
+    def _sink(self) -> TraceSink:
+        """Resolve the currently configured sink, cached per kind."""
+        kind = trace_sink_kind()
+        sink = self._sinks.get(kind)
+        if sink is None:
+            with self._sinks_lock:
+                sink = self._sinks.get(kind)
+                if sink is None:
+                    sink = get_trace_sink(
+                        self.path, kind=kind, max_records=self.max_records,
+                    )
+                    self._sinks[kind] = sink
+        return sink
+
+    @property
+    def dropped(self) -> int:
+        """Rows rejected by the sink, never silently discarded without count."""
+        with self._sinks_lock:
+            return sum(sink.dropped for sink in self._sinks.values())
+
+    def flush(self, timeout: float | None = None) -> bool:
+        """Wait for accepted records to reach disk; ``False`` on timeout."""
+        return self._sink().flush(timeout)
+
+    def _flush_best_effort(self, timeout: float = _READ_FLUSH_TIMEOUT_SECONDS) -> None:
+        try:
+            self.flush(timeout)
+        except Exception:
+            pass
 
     def record(
         self,
@@ -155,11 +208,11 @@ class RuntimeTraceStore:
         }
         if content:
             payload["content"] = _redact(dict(content)) if mode == "full" else _shape(content)
-        with self._lock, _file_transaction_lock(self.path):
-            _append_bounded_jsonl(self.path, payload, self.max_records, batch_trim=True)
+        self._sink().emit(payload)
 
     def recent(self, limit: int = 100, *, session_id: str = "", turn_id: str = "", run_id: str = "", event: str = "") -> list[dict[str, Any]]:
         limit = max(1, min(int(limit), 500))
+        self._flush_best_effort()
         if not self.path.exists():
             return []
         # Sparse events for a long Run may be separated by hundreds of other
@@ -197,6 +250,7 @@ class RuntimeTraceStore:
         Unlike the interactive recent() endpoint (capped at 500), this returns
         the complete *retained* trace window, at most max_records entries.
         """
+        self._flush_best_effort()
         if not self.path.exists():
             return []
         with self._lock:
@@ -216,19 +270,24 @@ class RuntimeTraceStore:
         return result
 
     def clear(self) -> int:
+        self._flush_best_effort(_CLEAR_FLUSH_TIMEOUT_SECONDS)
         with self._lock, _file_transaction_lock(self.path):
             return _clear_jsonl(self.path)
 
     def clear_unprotected(self, *, run_ids: set[str], session_ids: set[str]) -> int:
         """Clear only history not linked to any protected recovery Run."""
+        self._flush_best_effort(_CLEAR_FLUSH_TIMEOUT_SECONDS)
         with self._lock, _file_transaction_lock(self.path):
             return _clear_unprotected_jsonl(self.path, run_ids=run_ids, session_ids=session_ids)
 
     def status(self) -> dict[str, Any]:
         return {
             "mode": self.mode,
+            "sink": trace_sink_kind(),
+            "dropped": self.dropped,
             "retention_limit": self.max_records,
             "path": str(self.path),
             "full_content_warning": self.mode == "full",
             "env": _TRACE_ENV,
+            "sink_env": _TRACE_SINK_ENV,
         }

@@ -47,6 +47,8 @@ class ProviderInvocationMixin:
             retain_crew_session_context=True,
         ) if window else None
         projected = projection.messages if projection is not None else messages
+        # Older ContextProjection builds lack active_clipped; never assume it.
+        active_clipped = getattr(projection, "active_clipped", 0)
         # A missing memory marker is itself useful diagnosis. Record it even
         # when Crew sent NO recognizable memory envelope, so that an absent
         # host injection can be distinguished from our budget dropping it.
@@ -80,12 +82,14 @@ class ProviderInvocationMixin:
             'input_budget': projection.input_budget if projection else None,
             'omitted_messages': projection.omitted if projection else 0,
             'clipped_tool_results': projection.clipped_tools if projection else 0,
+            'active_turn_clipped_tool_results': active_clipped,
             'estimate_kind': 'local_heuristic' if projection else 'unknown',
         })
         if projection is not None and projection.before != projection.after:
             self._runtime_event("context.budget.applied", session, data={
                 "before": projection.before, "after": projection.after, "budget": projection.input_budget,
                 "omitted_messages": projection.omitted, "clipped_tool_results": projection.clipped_tools,
+                "active_turn_clipped_tool_results": active_clipped,
             })
         return projected
 
@@ -116,6 +120,9 @@ class ProviderInvocationMixin:
         ProviderError/ProviderInterrupted escape so fallback, steering and
         cancellation remain turn-level decisions rather than transport policy.
         """
+        # Tool order is the caller's visibility order and is passed through
+        # unchanged. The ACP surface (and its tests) treats it as stable input,
+        # and the active catalogue is already built in a deterministic order.
         model_accepts_tools = getattr(round_model, "tool_use", None) is not False
         offered_tool_names = {str((tool.get("function") or {}).get("name") or "") for tool in tools}
         if model_accepts_tools:
@@ -236,12 +243,23 @@ class ProviderInvocationMixin:
                     },
                 )
                 prefix_count += 1
-            if pending_replan_notice:
-                provider_messages.insert(
-                    prefix_count,
-                    {"role": "system", "content": pending_replan_notice},
-                )
-                prefix_count += 1
+
+        if pending_replan_notice:
+            # Trailing placement keeps the system prompt and wire history
+            # byte-identical across replans only for adapters that send system
+            # rows in place. Adapters that hoist system messages into a
+            # top-level field (Responses ``instructions``, Anthropic
+            # ``system``) rebuild that block, so only the conversation prefix
+            # stays cacheable there. The append index is >= active_from
+            # (= prefix_count + history_wire_start), so the context budget
+            # still pins this notice as active-round content.
+            provider_messages.append({"role": "system", "content": pending_replan_notice})
+            self._runtime_event("context.notice.trailing", session, data={
+                "step": step,
+                "role": round_role,
+                "chars": len(pending_replan_notice),
+                "placement": "after_history",
+            })
 
         provider_messages = self._fit_provider_context(
             session, provider_messages, tools, round_model,

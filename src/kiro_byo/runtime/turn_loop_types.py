@@ -100,6 +100,9 @@ class _ProviderLoopState:
     step: int = 0
     relay_next_role: str = "lead"
     relay_rounds: int = 0
+    # TurnTokenBudget for this turn. Typed as Any to avoid a module-level
+    # import cycle with turn_token_budget.py; None disables budget observation.
+    token_budget: Any = None
     first_visible_at: float | None = None
     last_visible_at: float | None = None
     previous_visible_at: float | None = None
@@ -119,6 +122,9 @@ class _ProviderLoopState:
     execution_guard_halted: bool = False
     execution_guard_reason: str = ""
     pending_replan_notice: str = ""
+    # One-shot, turn-local notice merged into the next provider round's replan
+    # feedback. It is never persisted, so a budget hint cannot leak across turns.
+    pending_turn_notice: str = ""
     # Ephemeral feedback: only admitted/completed tool batches may set it.
     dynamic_feedback: str = ""
     dynamic_read_batches: int = 0
@@ -157,12 +163,21 @@ class _ProviderLoopState:
     direct_input_observations: int = 0
     direct_usage_rounds: int = 0
     child_input_tokens: int | None = None
+    # Latest exact active-lead occupancy from one provider receipt. A
+    # point-in-time meter, never a summable turn counter; zero means no exact
+    # value was reported, so the telemetry basis stays ``unavailable``.
+    context_used_tokens: int = 0
+    context_window_tokens: int = 0
     provider_usage: dict[str, dict[str, Any]] = field(default_factory=dict)
     served_model_id: str = ""
     served_provider_id: str = ""
     telemetry_recorded: bool = False
     terminal_record_committed: bool = False
     final_text: str = ""
+    # A planned post-stage review may rewrite ``final_text`` after the primary
+    # round. Incremental delivery cannot retract the pre-review body, so the
+    # turn must stay final-only whenever a reviewer is scheduled.
+    visible_streaming_blocked: bool = False
     observed_thinking_modes: set[str] = field(default_factory=set)
     observed_efforts: set[str] = field(default_factory=set)
     turn_state: TurnState = field(default_factory=TurnState)
