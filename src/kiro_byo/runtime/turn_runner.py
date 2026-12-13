@@ -899,6 +899,7 @@ class TurnRunnerMixin(PromptAdmissionMixin, ToolEffectPolicyMixin, AgentLoopMixi
                 raise TurnRequestLimitExceeded("This turn reached its provider request budget.")
             self._advance_turn_phase(session, state.turn_state, TurnPhase.INVOKE,
                                      reason=f"round_{state.step}:{round_ctx.role}")
+            self._prepare_visible_streaming_round(session, state, round_ctx)
             with session.state_lock:
                 session.steer_restart_pending = False
             outcome = self._cardinal().invoke_provider(
@@ -1258,7 +1259,10 @@ class TurnRunnerMixin(PromptAdmissionMixin, ToolEffectPolicyMixin, AgentLoopMixi
             )
             return
 
-        if state.final_text.strip():
+        # A round that already delivered visible chunks owns the full body;
+        # replaying ``final_text`` here would duplicate that output. The flag is
+        # only set after a chunk actually crossed the ACP boundary.
+        if state.final_text.strip() and not self._visible_streaming_emitted(state):
             self.emit_text(session_id, state.final_text, is_thinking=False)
             self._mark_provider_visible(state)
 
