@@ -22,6 +22,7 @@ from typing import Any
 
 from .. import __version__
 from ..host.agent_projection import AgentProjection, from_session_params
+from ..platform import current_platform
 
 _AGENT_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,127}\Z")
 _MAX_SPEC_BYTES = 1024 * 1024
@@ -43,7 +44,7 @@ def native_cli_sidecar_path() -> Path:
     environment variables. This sidecar contains a PATH ONLY, never secrets,
     authorization, approval grants or a replacement for real ``whoami``.
     """
-    local = os.environ.get("LOCALAPPDATA", "").strip() if os.name == "nt" else ""
+    local = os.environ.get("LOCALAPPDATA", "").strip() if current_platform().is_windows else ""
     if local:
         return Path(local) / "KiroBYO" / "native-cli.json"
     config = os.environ.get("XDG_CONFIG_HOME", "").strip()
@@ -80,7 +81,7 @@ def _native_cli_path(*, launcher: Path | None = None) -> Path:
         )
     if candidate.is_symlink():
         raise LaunchRefused("native CLI path may not be a symbolic link")
-    if launcher is not None and os.path.normcase(str(candidate.resolve())) == os.path.normcase(str(launcher.resolve())):
+    if launcher is not None and current_platform().paths_equal(candidate, launcher):
         raise LaunchRefused("native CLI resolves to the BYO launcher (recursive proxy)")
     return candidate
 
@@ -338,7 +339,7 @@ def inspect_environment(*, agent: str = "", model: str = "") -> dict[str, Any]:
         add("host_override", "fail", "KIROCREW_KIRO_BIN is unset in THIS process")
     else:
         path = Path(value)
-        valid = path.is_absolute() and path.is_file() and (os.name == "nt" or os.access(path, os.X_OK))
+        valid = path.is_absolute() and current_platform().is_executable(path)
         add("host_override", "pass" if valid else "fail",
             f"{path} (host executable trust check not run)" if valid else "must be an existing absolute executable")
     try:
