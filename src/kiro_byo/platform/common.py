@@ -64,6 +64,12 @@ def executable_file(path: Path) -> bool:
         return False
 
 
+def validate_replace_attempts(attempts: int) -> None:
+    """Reject atomic-replace retry counts outside the supported range."""
+    if not 1 <= attempts <= 8:
+        raise ValueError("invalid atomic replace retry count")
+
+
 def retry_while_busy(
     operation: Callable[[], None],
     *,
@@ -77,9 +83,11 @@ def retry_while_busy(
     deadline passes, ``TimeoutError`` is raised without masking the original
     contention error as the cause chain.
     """
-    if timeout < 0:
-        raise ValueError("timeout must be non-negative")
-    deadline = time.monotonic() + timeout
+    # A negative timeout means "already expired": still make one non-blocking
+    # attempt, then fail with TimeoutError on contention. Clamping preserves
+    # the pre-consolidation lock call sites that treated a past deadline this
+    # way instead of rejecting the value.
+    deadline = time.monotonic() + max(0.0, timeout)
     while True:
         try:
             operation()
