@@ -143,7 +143,13 @@ def _local_iso(timestamp: Any) -> str:
     value = float(timestamp)
     if not math.isfinite(value) or value <= 0:
         raise ValueError("invalid turn timestamp")
-    return datetime.fromtimestamp(value).astimezone().isoformat()
+    try:
+        # ``astimezone()`` is inside the guard too: some Windows CRT builds
+        # reject epoch-near values in either conversion.
+        moment = datetime.fromtimestamp(value).astimezone()
+    except (OSError, OverflowError, ValueError) as exc:
+        raise ValueError("invalid turn timestamp") from exc
+    return moment.isoformat()
 
 
 def _shard_path(home: Path, timestamp_text: Any) -> Path:
