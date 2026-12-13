@@ -88,6 +88,7 @@ from .acp_dispatch import ACP_REQUEST_HANDLERS
 from .acp_collaboration_dispatch import AcpCollaborationDispatchMixin
 from .acp_worker import AcpAgentCatalog
 from .acp_wire_output import AcpWireOutputMixin, OutboundTransportError
+from .acp_errors import classify_exception, error_message, sanitized_error_site
 from ..runtime.workspace_manager import WorkspaceError, WorkspaceManager
 from .acp_conformance import conformance_report
 from ..cardinal.recovery_policy import RecoveryPolicy
@@ -1975,26 +1976,31 @@ class AcpServer(AcpCollaborationDispatchMixin, AcpWireOutputMixin, ReasoningOpti
                 self.handle(msg)
             else:
                 self.handle(msg, received_at=received_at)
-        except SessionBusyError as exc:
-            req_id = msg.get("id")
-            if req_id is not None:
-                self.error(req_id, -32002, str(exc))
         except Exception as exc:
             req_id = msg.get("id")
-            # Sanitised source location makes otherwise opaque -32603 errors
-            # actionable without logging prompt text, provider payloads or keys.
-            import traceback
-            frames = traceback.extract_tb(exc.__traceback__)
-            last = frames[-1] if frames else None
-            site = (f"{last.filename.replace(chr(92), '/').rsplit('/', 1)[-1]}:"
-                    f"{last.lineno}:{last.name}") if last else "unknown"
-            self.trace(
-                f"unhandled ACP error method={msg.get('method')!r} id={req_id!r}: "
-                f"{type(exc).__name__} site={site}"
+            request_session_id = (
+                str(params.get("sessionId"))
+                if isinstance(params, dict) and params.get("sessionId")
+                else None
             )
+            spec = classify_exception(exc, session_id=request_session_id)
+            # Sanitised source location makes otherwise opaque errors actionable
+            # without logging prompt text, provider payloads or keys. Session
+            # busy is expected control flow and stays out of diagnostics.
+            site = sanitized_error_site(exc)
+            if not isinstance(exc, SessionBusyError):
+                self.trace(
+                    f"unhandled ACP error method={msg.get('method')!r} id={req_id!r}: "
+                    f"{type(exc).__name__} reason={spec.reason_code} site={site}"
+                )
             if req_id is not None:
                 try:
-                    self.error(req_id, -32603, f"internal error: {type(exc).__name__}")
+                    self.error(
+                        req_id,
+                        spec.code,
+                        error_message(exc, spec),
+                        data={"reason_code": spec.reason_code, "error_site": site},
+                    )
                 except Exception:
                     pass
         finally:
