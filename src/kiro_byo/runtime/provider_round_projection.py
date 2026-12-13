@@ -167,17 +167,23 @@ class ProviderRoundProjectionMixin:
         state.last_visible_at = now
 
     def _visible_streaming_round_allowed(
-        self, session: Any, round_ctx: _ProviderRoundContext
+        self,
+        session: Any,
+        state: _ProviderLoopState,
+        round_ctx: _ProviderRoundContext,
     ) -> bool:
         """Whether this round may deliver text chunks as visible output.
 
         Every condition fails closed: the operator switch must be explicitly
         enabled, the host must have negotiated the capability for this session,
-        only lead rounds qualify, and the round must send no tool definitions
-        (so no tool call can follow the narration).
+        only lead rounds qualify, the round must send no tool definitions (so
+        no tool call can follow the narration), and no post-stage reviewer may
+        rewrite the body after it has been published.
         """
         mode = visible_streaming_mode()
         if mode == VISIBLE_STREAMING_OFF:
+            return False
+        if state.visible_streaming_blocked:
             return False
         if not session_supports_visible_streaming(session):
             return False
@@ -194,7 +200,7 @@ class ProviderRoundProjectionMixin:
         round_ctx: _ProviderRoundContext,
     ) -> None:
         """Record the streaming decision once per provider invocation."""
-        allowed = self._visible_streaming_round_allowed(session, round_ctx)
+        allowed = self._visible_streaming_round_allowed(session, state, round_ctx)
         setattr(state, _ROUND_STREAMS_ATTR, allowed)
 
     @staticmethod

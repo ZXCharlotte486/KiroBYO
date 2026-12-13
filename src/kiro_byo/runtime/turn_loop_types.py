@@ -163,6 +163,10 @@ class _ProviderLoopState:
     telemetry_recorded: bool = False
     terminal_record_committed: bool = False
     final_text: str = ""
+    # A planned post-stage review may rewrite ``final_text`` after the primary
+    # round. Incremental delivery cannot retract the pre-review body, so the
+    # turn must stay final-only whenever a reviewer is scheduled.
+    visible_streaming_blocked: bool = False
     observed_thinking_modes: set[str] = field(default_factory=set)
     observed_efforts: set[str] = field(default_factory=set)
     turn_state: TurnState = field(default_factory=TurnState)

@@ -93,6 +93,9 @@ def run_agent_loop(
         routing_signals=routing_signals,
     )
     state.decision_usage = dict(decision_usage or {})
+    # A post-stage reviewer can replace the final body after the primary
+    # round. Visible chunks cannot be retracted, so keep such turns final-only.
+    state.visible_streaming_blocked = post_stage is not None
 
     try:
         while True:
