@@ -12,6 +12,7 @@ bounded-queue conformance tests require that contract.
 from __future__ import annotations
 
 import json
+import math
 import os
 import queue
 import sys
@@ -49,7 +50,9 @@ def _env_seconds(name: str, *, default: float) -> float:
         value = float(raw)
     except ValueError:
         return default
-    return value if value >= 0.0 else default
+    # ``inf`` would defeat the bounded wait and ``nan`` compares false against
+    # every bound, so only finite non-negative values are meaningful here.
+    return value if math.isfinite(value) and value >= 0.0 else default
 
 
 class AcpWireOutputMixin:
