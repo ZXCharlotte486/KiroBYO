@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import os
 from pathlib import Path
+from tests._ui_sources import read_all_ui
 
 from kiro_byo import bootstrap_patch
 from kiro_byo.host import integration_manager as im
@@ -119,7 +120,7 @@ def test_five_locales_have_post_restart_evidence_states():
 
 
 def test_overview_does_not_confuse_source_integration_with_native_exe():
-    ui=(ROOT/'ui/index.mjs').read_text(encoding='utf-8')
+    ui=read_all_ui()
     assert "const hostInstalled=hostIntegrationMode&&!!integ.installed" in ui
     assert "const hostInstallComplete=hostInstalled&&integ.supported!==false&&!integ.repairable" in ui
     assert "const hostReady=hostInstallComplete&&!integ.restart_required" in ui
@@ -130,7 +131,7 @@ def test_overview_does_not_confuse_source_integration_with_native_exe():
 
 
 def test_existing_install_with_stale_runtime_has_update_not_only_uninstall():
-    ui=(ROOT/'ui/index.mjs').read_text(encoding='utf-8')
+    ui=read_all_ui()
     assert "const hostUpdateNeeded=!!i.has_recorded_state&&(!i.installed||i.runtime_current===false||!!i.repairable)" in ui
     assert "i.has_recorded_state?tr('integration.legacy_update'):tr('integration.legacy_install')" in ui
 

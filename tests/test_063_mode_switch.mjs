@@ -1,8 +1,10 @@
 import test from 'node:test'
+import {readAllUi} from './_ui_sources.mjs'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {fileURLToPath} from 'node:url'
 import {createModeSwitchQueue,optimisticMode,selectRecentModeRoute,enumerateModeChoices,visibleModeChoices,shouldCommitModeChoice} from '../ui/mode_switch.mjs'
+const modesPage=readFileSync(new URL('../ui/modes_page.mjs',import.meta.url),'utf8')
 
 const waitTick=()=>new Promise(resolve=>setImmediate(resolve))
 const delay=()=>{
@@ -93,8 +95,8 @@ test('optimistic mode updates both policy and pack sidebar labels from existing 
 })
 
 test('pack dropdown commits the declared default while form cards remain read-only',()=>{
-  const ui=readFileSync(fileURLToPath(new URL('../ui/index.mjs',import.meta.url)),'utf8')
-  const mode=ui.slice(ui.indexOf('function ModesPage('),ui.indexOf('function AccountsPage('))
+  const ui=readAllUi()
+  const mode=modesPage
   const browsePack=mode.slice(mode.indexOf('  const changePack='),mode.indexOf('  const changeType='))
   const browseType=mode.slice(mode.indexOf('  const changeType='),mode.indexOf('  const content='))
   assert.match(browsePack,/onSelectMode\(value,policy\)/)
@@ -111,8 +113,8 @@ test('pack dropdown commits the declared default while form cards remain read-on
   assert.match(ui,/h\(ModesPage,\{router:mode,onSelectMode:selectMode/)
   assert.ok(ui.includes("write:choice=>api('/mode',{method:'PUT'"))
   assert.doesNotMatch(mode,/onClick:saveAsDefault|ka-mode-apply|mode\.apply_default|mode\.preview_only_note/)
-  const nav=ui.slice(ui.indexOf('  const nav=[['),ui.indexOf('  const titles={overview:'))
-  assert.ok(!nav.includes("['rsi','RSI']"))
+  const assembly=readFileSync(new URL('../ui/index.mjs',import.meta.url),'utf8')
+  assert.ok(!assembly.includes("['rsi','RSI']"))
 })
 
 test('latest task features use policy.last_route when no TurnTelemetry recent_routes exists',()=>{
@@ -132,12 +134,12 @@ test('latest route prefers the newest attributable real feature evidence',()=>{
 })
 
 test('Modes page renders normal model stats without terminal-run diagnostic banner',()=>{
-  const ui=readFileSync(fileURLToPath(new URL('../ui/index.mjs',import.meta.url)),'utf8')
-  const mode=ui.slice(ui.indexOf('function ModesPage('),ui.indexOf('function AccountsPage('))
+  const ui=readAllUi()
+  const mode=modesPage
   assert.match(mode,/selectRecentModeRoute\(policy,routing,packId,currentId\)/)
   assert.doesNotMatch(mode,/ka-mode-ledger-warning|mode\.durable_missing_telemetry/)
   assert.match(mode,/h\(UsageDistribution,\{key:/)
-  assert.match(ui.slice(ui.indexOf('function UsageDistribution('),ui.indexOf('// One header slot')),/ka-usage-list/)
+  assert.match(modesPage.slice(modesPage.indexOf('function UsageDistribution('),modesPage.indexOf('\nfunction ModesPage(')),/ka-usage-list/)
   assert.match(mode,/ka-recent-calls/)
   assert.match(mode,/ui\.8cb83534519e/)
 })
@@ -178,8 +180,8 @@ test('reversing a pending form change to the original Type still commits',()=>{
 })
 
 test('Modes UI shows only the selected pack and keeps accessible form selection',()=>{
-  const ui=readFileSync(fileURLToPath(new URL('../ui/index.mjs',import.meta.url)),'utf8')
-  const mode=ui.slice(ui.indexOf('function ModesPage('),ui.indexOf('function AccountsPage('))
+  const ui=readAllUi()
+  const mode=modesPage
   assert.match(mode,/visibleModeChoices\(orderedPacks,packId\)/)
   assert.match(mode,/visibleTypes\.map/)
   assert.match(mode,/onClick:\(\)=>changeType\(pol\.id\)/)
@@ -193,8 +195,8 @@ test('Modes UI shows only the selected pack and keeps accessible form selection'
 })
 
 test('form preview stays read-only after removing the new-chat default control',()=>{
-  const ui=readFileSync(fileURLToPath(new URL('../ui/index.mjs',import.meta.url)),'utf8')
-  const mode=ui.slice(ui.indexOf('function ModesPage('),ui.indexOf('function AccountsPage('))
+  const ui=readAllUi()
+  const mode=modesPage
   assert.match(mode,/tr\('mode\.new_chat_default'/)
   assert.match(mode,/pol\.id===defaultType&&pack\.id===packId/)
   assert.doesNotMatch(mode,/onClick:\(\)=>onSelectMode\(packId,selected\)/)

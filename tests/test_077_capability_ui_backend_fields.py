@@ -3,13 +3,14 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from tests._ui_sources import read_all_ui
 import re
 
 from kiro_byo.models.model_profile_notes import PROFILE_FIELDS, _ALLOWED
 from kiro_byo.models.model_intelligence import model_capability_vocabulary
 
 CORE = Path(__file__).resolve().parents[1]
-UI = (CORE / 'ui/index.mjs').read_text(encoding='utf-8')
+UI = read_all_ui()
 
 
 def test_capability_drawer_profile_fields_match_backend_and_exchange():

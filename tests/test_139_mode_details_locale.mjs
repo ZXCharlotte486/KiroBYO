@@ -1,10 +1,11 @@
 import test from 'node:test'
+import {readAllUi} from './_ui_sources.mjs'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {MODE_DETAILS_TITLES,modeDetailsTitle} from '../ui/mode_detail_locale.mjs'
 
-const source = readFileSync(new URL('../ui/index.mjs',import.meta.url),'utf8')
-const page = source.slice(source.indexOf('function ModesPage('),source.indexOf('function AccountsPage('))
+const source = readAllUi()
+const page = readFileSync(new URL('../ui/modes_page.mjs',import.meta.url),'utf8')
 const dictionaries = Object.keys(MODE_DETAILS_TITLES)
 
 test('mode detail title always has a translated result with stale or missing dictionary',()=>{

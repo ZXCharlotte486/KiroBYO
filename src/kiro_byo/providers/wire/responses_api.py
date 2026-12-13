@@ -42,6 +42,16 @@ class ResponsesAPIInterrupted(ProviderInterrupted, ResponsesAPIError):
     pass
 
 
+def _missing_completion_marker(failure: ProviderTransportError | None) -> ProviderTransportError:
+    """Canonical incomplete-stream failure, preserving the original failure."""
+    if failure is not None:
+        failure.reason_code = "missing_completion_marker"
+        return failure
+    marker = ProviderTransportError("upstream streaming response closed without a completion marker")
+    marker.transport_phase = "stream_read"
+    marker.reason_code = "missing_completion_marker"
+    return marker
+
 
 def _apply_responses_state_policy(
     body: dict[str, Any], policy: ResponsesStatePolicy, *, cache_key: str
@@ -522,7 +532,22 @@ def chat_completion_turn(
         served_model = model_id
         usage = UsageInfo()
         stream_finished = False
-        for event_name, data in _iter_sse_events(response, should_interrupt):
+        stream_failure: ProviderTransportError | None = None
+
+        def _events_with_tail_tolerance():
+            # Terminal response events are handled in the loop and break
+            # immediately, so a tail failure after them cannot surface here.
+            # Keep this guard nonetheless: only a broken body read may be
+            # deferred, and only a recorded terminal response can absorb it.
+            nonlocal stream_failure
+            try:
+                yield from _iter_sse_events(response, should_interrupt)
+            except ProviderTransportError as exc:
+                if not getattr(exc, "response_read_failed", False):
+                    raise
+                stream_failure = exc
+
+        for event_name, data in _events_with_tail_tolerance():
             if should_interrupt is not None and should_interrupt():
                 raise ResponsesAPIInterrupted("".join(text_parts))
             if data == "[DONE]":
@@ -568,8 +593,13 @@ def chat_completion_turn(
 
         if should_interrupt is not None and should_interrupt():
             raise ResponsesAPIInterrupted("".join(text_parts))
-        if not stream_finished:
-            raise ProviderTransportError("upstream streaming response closed without a completion marker")
+        # response.completed/incomplete is the only terminal semantics accepted
+        # here; incomplete/failed already raise above. A terminal response also
+        # satisfies the completion requirement if the frame that carried it was
+        # already parsed when the transport tail broke.
+        terminal_recorded = final_response is not None
+        if not stream_finished and not terminal_recorded:
+            raise _missing_completion_marker(stream_failure)
         if final_response is not None:
             return _turn_from_response(provider, model_id, final_response, emitted_text=bool(text_parts), emitted_reasoning=reasoning_streamed, on_text=on_text, on_reasoning=on_reasoning)
         # Defensive fallback for proxies that omit the terminal response object.

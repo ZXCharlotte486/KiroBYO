@@ -12,6 +12,7 @@ from kiro_byo.models import discovery, provider_admin as admin
 from kiro_byo.paths import use_app_home
 from kiro_byo.credential_store import MemoryCredentialStore
 from kiro_byo.config import load_config
+from kiro_byo import provider_products
 from kiro_byo.provider_products import commercial_execution_rejection
 from kiro_byo.accounts.queries import project
 
@@ -102,7 +103,8 @@ def test_incomplete_numbered_catalogue_fails_instead_of_publishing_partial():
     ('api.xiaomimimo.com','tp-fake','interactive_agent',False),
     ('api.xiaomimimo.com','sk-fake','unspecified',True),
 ])
-def test_mimo_credential_and_product_scope(host,key,purpose,allowed):
+def test_mimo_credential_and_product_scope(host,key,purpose,allowed,monkeypatch):
+    monkeypatch.setattr(provider_products, "COMMERCIAL_SCOPE_ENFORCED", True)
     p=ProviderSpec('p','MiMo','xiaomi-mimo-responses','https://'+host+'/v1',key,())
     assert (not commercial_execution_rejection(p,purpose)) is allowed
 

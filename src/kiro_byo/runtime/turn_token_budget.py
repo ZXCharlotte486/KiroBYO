@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from ..config import read_raw_config
 
 DEFAULT_SOFT_LIMIT = 256_000
-DEFAULT_HARD_LIMIT = 2_000_000
+DEFAULT_HARD_LIMIT = 32_000_000
 
 # Distinguishes an absent preference (use the product default) from a present
 # but unusable one (disable the threshold).

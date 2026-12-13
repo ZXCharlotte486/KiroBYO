@@ -12,6 +12,7 @@ from .. import secure_http
 import errno
 import hmac
 import json
+import logging
 import os
 import re
 import secrets
@@ -56,6 +57,7 @@ from .model_profile_notes import public_profile, write_profile_changes, validate
 from ..i18n import normalize_ui_language
 
 
+_LOGGER = logging.getLogger(__name__)
 _UNREAD_CREDENTIAL = object()
 _CONFIG_MUTATION_LOCK = threading.RLock()
 _CONFIG_MUTATION_CONTEXT = threading.local()
@@ -228,12 +230,34 @@ def _provider_enabled(provider: dict[str, Any]) -> bool:
     return provider.get("enabled") is not False
 
 
-def _repair_default_models(raw: dict[str, Any]) -> None:
+def _report_default_rewrite(warnings: list[str], scope: str, previous: str, replacement: str) -> None:
+    """Publish one default-model repair on the diagnostics channel."""
+    if replacement:
+        message = (f"{scope}: default model {previous!r} is no longer available; "
+                   f"reset to {replacement!r}")
+    else:
+        message = (f"{scope}: default model {previous!r} is no longer available and "
+                   f"no usable model remains; cleared")
+    warnings.append(message)
+    _LOGGER.warning("%s", message)
+
+
+def _with_repair_warnings(result: dict[str, Any], warnings: list[str]) -> dict[str, Any]:
+    """Return a provider response carrying repair warnings only when present."""
+    if warnings:
+        result["warnings"] = warnings
+    return result
+
+
+def _repair_default_models(raw: dict[str, Any], warnings: list[str] | None = None) -> list[str]:
     """Keep existing provider/root defaults valid after catalogue changes.
 
     Defaults are repaired only when the user/config already had one; this must
     not manufacture a concrete-model preference for a fresh Type-routed setup.
+    Every rewrite is appended to ``warnings`` (and logged), so callers can report
+    the repair instead of silently changing a saved default.
     """
+    collected = warnings if warnings is not None else []
     providers = raw.get("providers") if isinstance(raw.get("providers"), list) else []
     valid_root: set[str] = set()
     fallback_key = ""
@@ -251,11 +275,13 @@ def _repair_default_models(raw: dict[str, Any]) -> None:
                and str(row.get("id") or "").strip() not in hidden]
         current = str(provider.get("default_model") or "").strip()
         if current and current not in ids:
-            current = ids[0] if ids else ""
-            if current:
-                provider["default_model"] = current
+            replacement = ids[0] if ids else ""
+            if replacement:
+                provider["default_model"] = replacement
             else:
                 provider.pop("default_model", None)
+            _report_default_rewrite(collected, f"provider {pid!r}", current, replacement)
+            current = replacement
         for mid in ids:
             key = f"{pid}/{mid}" if pid else ""
             if key:
@@ -269,6 +295,8 @@ def _repair_default_models(raw: dict[str, Any]) -> None:
             raw["default_model"] = fallback_key
         else:
             raw.pop("default_model", None)
+        _report_default_rewrite(collected, "root", root, fallback_key)
+    return collected
 
 
 def _sanitize_config_copy(path: Path) -> bool:
@@ -1254,8 +1282,8 @@ def _subscription_validation_request(base_url: str, api_key: str, model: str, *,
     import urllib.request
     import urllib.error
     from http.client import HTTPException
-    from ..provider_products import interactive_plan_endpoint
-    if interactive_plan_endpoint(base_url) and interactive_test is None:
+    from ..provider_products import COMMERCIAL_SCOPE_ENFORCED, interactive_plan_endpoint
+    if COMMERCIAL_SCOPE_ENFORCED and interactive_plan_endpoint(base_url) and interactive_test is None:
         raise ConfigError("该官方套餐限制非交互生成调用；请使用官方 Base URL 与目录或手工模型配置。")
     test = interactive_test or {}
     payload = {"model": model, "messages": [{"role": "user", "content": "Reply OK."}],
@@ -1697,9 +1725,9 @@ def _commit_configured_provider(
     raw["model_capability_schema_version"] = 2
     raw["provider_instance_schema_version"] = 1
     raw["provider_product_schema_version"] = 1
-    _repair_default_models(raw)
+    warnings = _repair_default_models(raw)
     _write_raw(raw)
-    return _safe_provider(provider, store)
+    return _with_repair_warnings(_safe_provider(provider, store), warnings)
 
 
 @_serialized_config_mutation
@@ -1842,9 +1870,9 @@ def _commit_refreshed_provider_models(
     models = _merge_manual_catalogue(models, provider["manual_model_ids"])
     provider["models"] = _preserve_model_thinking_preferences(provider, [_model_dict(model) for model in models])
     provider["metadata_schema_version"] = 7
-    _repair_default_models(raw)
+    warnings = _repair_default_models(raw)
     _write_raw(raw)
-    return _safe_provider(provider, store)
+    return _with_repair_warnings(_safe_provider(provider, store), warnings)
 
 
 @_serialized_config_mutation
@@ -1876,9 +1904,9 @@ def register_provider_models(provider_id: str, model_ids: list[str], *,
     provider["models"] = [*old_rows, *additions]
     provider["manual_model_ids"] = manual
     provider["catalog_status"] = "mixed" if additions else provider.get("catalog_status", "manual")
-    _repair_default_models(raw)
+    warnings = _repair_default_models(raw)
     _write_raw(raw)
-    return _safe_provider(provider, store)
+    return _with_repair_warnings(_safe_provider(provider, store), warnings)
 
 
 @_serialized_config_mutation
@@ -1916,9 +1944,9 @@ def set_provider_model_visibility(
     else:
         current.difference_update(ids)
     provider["hidden_model_ids"] = sorted(current)
-    _repair_default_models(raw)
+    warnings = _repair_default_models(raw)
     _write_raw(raw)
-    return _safe_provider(provider, store)
+    return _with_repair_warnings(_safe_provider(provider, store), warnings)
 
 
 @_serialized_config_mutation
@@ -1971,7 +1999,15 @@ def set_default_model(provider_id: str, model_id: str, *, store: CredentialStore
 
 
 @_serialized_config_mutation
-def delete_provider(provider_id: str, *, store: CredentialStore | None = None) -> None:
+def delete_provider(provider_id: str, *, store: CredentialStore | None = None,
+                    warnings: list[str] | None = None) -> None:
+    """Delete a provider instance.
+
+    ``warnings`` is an optional caller-owned out-parameter: deleting the current
+    default provider can force a root-default repair, and that rewrite is
+    reported here because this endpoint's response schema carries no warning
+    field of its own.
+    """
     store = store or _store()
     raw = _read_raw()
     providers = raw.get("providers", [])
@@ -1990,7 +2026,7 @@ def delete_provider(provider_id: str, *, store: CredentialStore | None = None) -
     if ref and not ref.startswith("env:") and not ref_still_used:
         if ref not in _tool_credential_refs():
             store.delete(ref)
-    _repair_default_models(raw)
+    _repair_default_models(raw, warnings)
     _write_raw(raw)
 
 

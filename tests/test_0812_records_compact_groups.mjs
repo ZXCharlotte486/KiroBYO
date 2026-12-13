@@ -1,4 +1,5 @@
 import test from 'node:test'
+import {readAllUi} from './_ui_sources.mjs'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {RECORD_SOURCE_GROUPS,recordSourceGroup} from '../ui/records_sync.mjs'
@@ -19,7 +20,7 @@ test('six source groups partition all 23 source types; unknowns never become cha
   assert.equal(recordSourceGroup('custom_agent'),'unknown')
 })
 test('no redundant description beside tabs or duplicate filter chips',()=>{
-  const s=readFileSync(new URL('../ui/index.mjs',import.meta.url),'utf8')
+  const s=readAllUi()
   assert.ok(s.includes("className:'ka-record-tabbar'},h(Tabs"))
   assert.ok(s.includes('value:tab,onChange:setTab})'))
   assert.ok(!s.includes('const contextScope='))

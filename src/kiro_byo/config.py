@@ -108,7 +108,8 @@ class KiroByoConfig:
 
     def _active_identity(self, key: str, *, allow_raw: bool = False) -> tuple[ProviderSpec, ModelSpec] | None:
         resolved = resolve_identity(self.identity_catalogue or self.providers, self._public_model_id_map, key,
-                                    raw_allowed=(lambda m: not agent_chat_exclusion(m)) if allow_raw else None)
+                                    raw_allowed=(lambda m: not agent_chat_exclusion(m)) if allow_raw else None,
+                                    enabled_provider_ids=frozenset(p.id for p in self.providers))
         if resolved is None:
             return None
         owner, model = resolved
@@ -362,7 +363,10 @@ def _load_config_from_path(
     # An unavailable saved default is still a valid catalogue reference.
     # Runtime selection falls back to an available model without rewriting it.
     if default_model and config._resolve_model(default_model, require_available=False) is None:
-        reserved = resolve_identity(catalogue, config._public_model_id_map, default_model, raw_allowed=lambda m: not resource_model_exclusion(m))
+        reserved = resolve_identity(
+            catalogue, config._public_model_id_map, default_model,
+            raw_allowed=lambda m: not resource_model_exclusion(m),
+            enabled_provider_ids=frozenset(p.id for p in providers))
         if reserved and (reserved[0].id not in {p.id for p in providers} or agent_chat_exclusion(reserved[1])):
             from dataclasses import replace
             return replace(config, default_model="")

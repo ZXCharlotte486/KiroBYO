@@ -1,6 +1,7 @@
 """Kiro BYO locale resources and safe UI preferences (not ACP wire fields)."""
 from __future__ import annotations
 import json
+import re
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
@@ -34,10 +35,18 @@ def locale_messages(locale: str) -> dict[str, str]:
     return content
 
 
+_HTTP_STATUS = re.compile(r"(?<![\w])(\d{3})(?![\w])")
+
+
+def _http_statuses(lower: str) -> set[int]:
+    return {int(match.group(1)) for match in _HTTP_STATUS.finditer(lower)}
+
+
 def error_code(error: str) -> str | None:
     """Small additive management-API taxonomy; preserves the raw diagnostic."""
     lower = str(error).lower()
-    if any(k in lower for k in ("unauthorized", "authentication", "invalid api key", "401")):
+    statuses = _http_statuses(lower)
+    if 401 in statuses or any(k in lower for k in ("unauthorized", "authentication", "invalid api key")):
         return "PROVIDER_AUTH_FAILED"
     if "session busy" in lower or "session is busy" in lower:
         return "SESSION_BUSY"
@@ -45,4 +54,16 @@ def error_code(error: str) -> str | None:
         return "INTEGRATION_INCOMPATIBLE"
     if "model" in lower and any(k in lower for k in ("not found", "unavailable", "not available")):
         return "MODEL_NOT_AVAILABLE"
+    if 400 in statuses or any(k in lower for k in ("invalid request", "parameter", "argument")):
+        return "INVALID_ARGUMENT"
+    if 404 in statuses or "not found" in lower:
+        return "NOT_FOUND"
+    if 403 in statuses or any(k in lower for k in ("forbidden", "permission denied")):
+        return "PERMISSION_DENIED"
+    if 429 in statuses or any(k in lower for k in ("rate limit", "too many requests")):
+        return "RATE_LIMITED"
+    if any(500 <= code <= 599 for code in statuses) or any(
+            k in lower for k in ("upstream failure", "internal server error",
+                                 "bad gateway", "service unavailable", "gateway timeout")):
+        return "UPSTREAM_FAILED"
     return None

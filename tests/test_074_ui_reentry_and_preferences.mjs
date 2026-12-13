@@ -1,10 +1,12 @@
 import test from 'node:test'
+import {readAllUi} from './_ui_sources.mjs'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {fileURLToPath} from 'node:url'
 import {rememberStatus,recentStatus,clearStatusSnapshot,patchPreference,preferenceValue,PREFERENCE_PATHS} from '../ui/perf_state.mjs'
 
-const ui=readFileSync(fileURLToPath(new URL('../ui/index.mjs',import.meta.url)),'utf8')
+const ui=readAllUi()
+const settingsPage=readFileSync(fileURLToPath(new URL('../ui/settings_page.mjs',import.meta.url)),'utf8')
 
 test('returning to BYO reuses only a bounded memory snapshot; never persists to browser storage',()=>{
   clearStatusSnapshot()
@@ -48,7 +50,7 @@ test('UI initial paint uses snapshot, /status refresh remains nonblocking',()=>{
 })
 
 test('language preferences never synchronously force full /status reload',()=>{
-  const settings=ui.slice(ui.indexOf('function SettingsPage('),ui.indexOf('class KiroByoErrorBoundary'))
+  const settings=settingsPage
   assert.ok(!settings.includes('changeLanguageSetting('))
   assert.ok(!settings.includes("api('/preferences/reasoning-language'"))
   assert.ok(settings.includes("onPreferenceChange('ui_language',next)"))

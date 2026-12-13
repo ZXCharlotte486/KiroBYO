@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from tests._ui_sources import read_all_ui
 
 import pytest
 
@@ -84,7 +85,7 @@ def test_runtime_trace_and_telemetry_keep_their_existing_limits():
 
 
 def test_six_readonly_diagnostics_are_not_fetched_by_json_editor():
-    ui = (Path(__file__).resolve().parents[1] / 'ui' / 'index.mjs').read_text('utf-8')
+    ui = read_all_ui()
     for forbidden in ('model-runtime-evidence', 'loadRuntimeEvidence',
                       "tr('model_execution.title')", "tr('wire_compat.title')",
                       "tr('model_evidence.title')", "tr('model_delegation.title')",

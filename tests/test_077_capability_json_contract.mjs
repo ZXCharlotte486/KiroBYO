@@ -1,10 +1,11 @@
 import test from 'node:test'
+import {readAllUi} from './_ui_sources.mjs'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {fileURLToPath} from 'node:url'
 import {capabilityAiGuide,capabilityResearchTemplate,inspectCapabilityImport,CAPABILITY_RESEARCH_VERSION} from '../ui/model_capability_json.mjs'
 
-const ui=readFileSync(fileURLToPath(new URL('../ui/index.mjs',import.meta.url)),'utf8')
+const ui=readAllUi()
 const coreGroups=[['compatibility',[['video_protocol','video','profile',['openai_videos_async','openai_videos_async_json','cmr_videos_async']],
   ['speech_protocol','speech','profile',['openai_audio_speech','chat_assistant_audio']]]]]
 const providers=[{id:'provider-a',name:'Provider A',models:[{id:'video-model',name:'Video model',edit_revision:'revision-a',hidden:false}]}]

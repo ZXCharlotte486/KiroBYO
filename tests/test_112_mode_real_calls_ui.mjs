@@ -1,8 +1,9 @@
 // Mode usage must prefer observed provider-round records, not substitute a turn.
 import assert from 'node:assert/strict'
+import {readAllUi} from './_ui_sources.mjs'
 import {readFileSync} from 'node:fs'
 import {test} from 'node:test'
-const src=readFileSync(new URL('../ui/index.mjs',import.meta.url),'utf8')
+const src=readAllUi()
 
 test('Modes prefer actual provider calls and show missing call evidence explicitly',()=>{
   assert.match(src,/const providerCalls=usage\.provider_calls\|\|\{\}/)

@@ -4,13 +4,14 @@ import re
 from pathlib import Path
 
 from backend.harness_guard import HarnessSelectionError, check_selection_preconditions, selected_backend_for
+from tests._ui_sources import read_all_ui
 
 ROOT=Path(__file__).resolve().parents[1]
 LANGS=('zh-CN','zh-TW','en','ja','ko')
 
 
 def test_all_switch_and_plugin_strings_exist_in_five_locales():
-    ui=(ROOT/'ui/index.mjs').read_text(encoding='utf-8')
+    ui=read_all_ui()
     section=ui.split('function SettingsPage(',1)[1].split('  const standard=[',1)[0]
     required=set(re.findall(r"tr\(['\"]((?:harness|plugin)\.[^'\"]+)",section))
     # The computed key for HTTP failures uses a finite backend-code allowlist.
@@ -45,8 +46,11 @@ def test_localized_diagnostics_use_stable_codes_without_changing_safety_checks()
 
 
 def test_frontend_translates_switch_error_and_hides_host_chinese_defaults():
-    ui=(ROOT/'ui/index.mjs').read_text(encoding='utf-8')
-    assert "error.code=data.code||null;throw error" in ui
+    ui=read_all_ui()
+    # The api() error path was restructured during the index.mjs split:
+    # it now captures the backend code first and assigns it to error.code.
+    assert "const code=data.code?String(data.code):''" in ui
+    assert "error.code=code;throw error" in ui
     assert "api('/integration/install'" in ui
     assert "api('/engine-panel/install'" not in ui
     assert "api('/engine-panel/install'" not in ui

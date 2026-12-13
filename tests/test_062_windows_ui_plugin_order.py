@@ -5,6 +5,7 @@ from hashlib import sha256
 from io import BytesIO
 import json
 from pathlib import Path
+from tests._ui_sources import read_all_ui
 import zipfile
 
 import pytest
@@ -120,7 +121,7 @@ def test_dyna_zip_installs_and_uninstalls_without_touching_tiga(tmp_path):
 
 
 def test_frontend_source_uses_visible_native_zip_control_and_nonblocking_order():
-    ui = (ROOT / 'Core/ui/index.mjs').read_text(encoding='utf-8')
+    ui = read_all_ui()
     assert "type:'file',className:'ka-plugin-zip-native'" in ui
     assert "accept:'.zip'" in ui
     assert 'onDragOver:event=>' in ui and 'onDrop:event=>' in ui

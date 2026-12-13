@@ -4,6 +4,7 @@ import json
 import shutil
 import subprocess
 from pathlib import Path
+from tests._ui_sources import read_all_ui
 import pytest
 from kiro_byo.host import model_labels as crew11_model_labels
 
@@ -16,7 +17,7 @@ def test_brand_metadata_and_wire_identity_are_separate():
     assert app['ui']['pages'][0]['label']=='Kiro BYO'
     assert app['ui']['pages'][0]['route']=='/kiro-byo'
     assert '/api/apps/kiro-byo/*' in app['permissions']['api']
-    index=(ROOT/'ui/index.mjs').read_text(encoding='utf-8')
+    index=read_all_ui()
     assert "id==='kiro-byo'?'Kiro BYO'" in index
     assert "const APP='kiro-byo'" in index
 

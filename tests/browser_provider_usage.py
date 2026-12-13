@@ -4,13 +4,14 @@ Set CREW_ASSETS to the Crew static/dist/assets directory.
 import json
 import os
 from pathlib import Path
+from tests._ui_sources import read_all_ui
 import subprocess
 from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
 ASSETS = Path(os.environ['CREW_ASSETS']).resolve()
 VENDOR = next(ASSETS.glob('vendor-react-*.js')).name
-source = (ROOT / 'ui/index.mjs').read_text()
+source = read_all_ui()
 fragment = source[source.index('function UsageRing('):source.index('// One header slot')]
 css = subprocess.check_output(['node', '--input-type=module', '-e',
     "import {CSS} from './ui/styles.mjs';import {WORKSPACE_CSS} from './ui/workspace.mjs';process.stdout.write(CSS+WORKSPACE_CSS)"], cwd=ROOT, text=True)

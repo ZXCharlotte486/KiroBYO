@@ -1,10 +1,11 @@
 import test from 'node:test'
+import {readAllUi} from './_ui_sources.mjs'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {fileURLToPath} from 'node:url'
 import {createThinkingWriteQueue,mergeConfirmedThinking} from '../ui/thinking_queue.mjs'
 
-const ui=readFileSync(fileURLToPath(new URL('../ui/index.mjs',import.meta.url)),'utf8')
+const ui=readAllUi()
 
 function deferred(){let resolve,reject;const promise=new Promise((yes,no)=>{resolve=yes;reject=no});return {promise,resolve,reject}}
 const flush=()=>new Promise(resolve=>setImmediate(resolve))

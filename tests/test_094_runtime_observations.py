@@ -200,3 +200,50 @@ def test_unknown_provider_outcome_has_metadata_and_never_retries(tmp_path):
     assert data['upstream_elapsed_ms']==1250 and state.upstream_ms==1250
     assert state.side_effect_risk_seen and state.fallbacks_total==0
     assert len(harness.calls)==1 and 'private upstream detail' not in json.dumps(data)
+
+
+def test_cancel_unknown_without_tools_keeps_partial_text_in_transcript(tmp_path):
+    """An unknown outcome on a cancelled round preserves seen text even with no tools.
+
+    The recovery boundary is fail-closed for a request that may already have
+    run; narrowing the risk flag to executed tool batches would silently erase
+    streamed text the user already saw.
+    """
+    from test_cardinal_runtime_performance import _lead_fixture, _lead_round
+    from kiro_byo.providers.http_sse import mark_unknown
+    from kiro_byo.runtime.turn_loop_types import _LoopDirective
+    from kiro_byo.session.session_events import append_message
+
+    exc = mark_unknown(ProviderInterrupted('unfinished'))
+    harness, session, state, *_ = _lead_fixture(failure=exc, candidates=False)
+    append_message(session, {'role': 'user', 'content': 'original task'})
+    state.tool_calls_total = 0
+    assert not state.side_effect_risk_seen
+
+    def cancel_then_raise(*args, **kwargs):
+        session.cancel_source = 'client_session_close'
+        session.cancel_event.set()
+        raise exc
+
+    harness.cardinal.invoke_provider = cancel_then_raise
+    # The performance harness short-circuits terminal recovery; bind the real
+    # interruption -> recovery implementation while keeping ledger writes out
+    # of this unit test.
+    harness._finish_interrupted_provider_round = harness._finish_interrupted_provider_round_impl
+    harness._persist_session = lambda session: True
+    harness._rollback_turn_injected_steers = lambda session: None
+    harness._record_provider_turn_telemetry = lambda *args, **kwargs: False
+    harness._report_terminal_receipt_failure = lambda *args, **kwargs: None
+
+    with use_app_home(tmp_path):
+        directive, _ = _lead_round(harness, session, state)
+
+    assert directive is _LoopDirective.RETURN
+    assert state.side_effect_risk_seen is True
+    data = next(d for e, d in harness.events if e == 'provider.round.outcome_unknown')
+    assert data['tool_calls_total'] == 0 and data['cancel_event'] is True
+    assert not any(e == 'provider.round.failed' for e, _ in harness.events)
+    assert {'role': 'user', 'content': 'original task'} in session.messages
+    assert {'role': 'assistant', 'content': 'unfinished'} in session.messages
+    assert any(m.get('role') == 'system' and 'Recovery boundary' in m.get('content', '')
+               for m in session.messages)

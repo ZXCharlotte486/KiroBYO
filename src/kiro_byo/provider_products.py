@@ -729,6 +729,12 @@ _ALIBABA_USAGE_HOSTS = frozenset({
     "cn-hongkong.dashscope.aliyuncs.com", "dashscope-us.aliyuncs.com",
 })
 
+# Operator policy: BYO leaves endpoint and credential selection to the user.
+# A plan endpoint can serve any workload when this is False. Authentication,
+# endpoint validation, quota admission and transport safeguards remain in
+# their own layers. Set to True to restore the documented plan-scope checks.
+COMMERCIAL_SCOPE_ENFORCED = False
+
 def interactive_plan_endpoint(base_url: str) -> str:
     from urllib.parse import urlsplit, unquote
     from posixpath import normpath
@@ -750,12 +756,16 @@ def interactive_plan_endpoint(base_url: str) -> str:
     return ""
 
 def commercial_execution_rejection(provider: Any, purpose: str, *, request_url: str = "") -> str:
-    """Known endpoint restrictions, not an assertion of entitlement.
+    """Return a plan-scope rejection only when that policy is enforced.
 
-    The documented plan scope is interactive coding/agent tools.
-    A caller's workload classification is not proof of product entitlement.
-    Unknown providers retain their existing protocol/authentication checks.
+    BYO's default policy is permissive: the operator chooses the endpoint and
+    credential, and a plan endpoint may serve background or automated work.
+    Setting ``COMMERCIAL_SCOPE_ENFORCED`` restores the documented plan-scope
+    checks. Protocol, authentication and quota handling remain in their own
+    layers and are unaffected by this policy.
     """
+    if not COMMERCIAL_SCOPE_ENFORCED:
+        return ""
     from urllib.parse import urlsplit
     import re
     try:

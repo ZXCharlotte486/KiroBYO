@@ -43,6 +43,21 @@ class AnthropicMessagesInterrupted(ProviderInterrupted, AnthropicMessagesError):
     pass
 
 
+def _missing_completion_marker(failure: ProviderTransportError | None) -> ProviderTransportError:
+    """Canonical incomplete-stream failure, preserving read counters.
+
+    When a tail read already failed, re-raise that error with the reason code
+    rewritten, so its timeout/transport classification and counters survive.
+    """
+    if failure is not None:
+        failure.reason_code = "missing_completion_marker"
+        return failure
+    marker = ProviderTransportError("upstream streaming response closed without a completion marker")
+    marker.transport_phase = "stream_read"
+    marker.reason_code = "missing_completion_marker"
+    return marker
+
+
 def _endpoint(provider: ProviderSpec) -> str:
     base = provider.base_url.rstrip("/")
     return base if base.endswith("/messages") else f"{base}/messages"
@@ -513,7 +528,22 @@ def chat_completion_turn(
         message_meta: dict[str, Any] = {"model": model_id, "id": ""}
         stream_finished = False
         stop_reason = None
-        for event_name, data in _iter_sse_events(response, should_interrupt):
+        stream_failure: ProviderTransportError | None = None
+
+        def _events_with_tail_tolerance():
+            # A broken HTTP tail is judged after the loop: a terminal
+            # stop_reason plus complete content is authoritative, anything else
+            # must still fail as an incomplete stream. Only body-read failures
+            # are deferred; framing/limit failures keep their own error.
+            nonlocal stream_failure
+            try:
+                yield from _iter_sse_events(response, should_interrupt)
+            except ProviderTransportError as exc:
+                if not getattr(exc, "response_read_failed", False):
+                    raise
+                stream_failure = exc
+
+        for event_name, data in _events_with_tail_tolerance():
             if should_interrupt is not None and should_interrupt():
                 raise AnthropicMessagesInterrupted("".join(text_parts))
             if not data:
@@ -576,6 +606,12 @@ def chat_completion_turn(
             elif etype == "message_delta":
                 if isinstance(event.get("delta"), dict) and event["delta"].get("stop_reason") is not None:
                     stop_reason = event["delta"]["stop_reason"]
+                    # stop_reason is the model's completion declaration; the
+                    # following message_stop is framing only. Treating it as
+                    # the completion marker (as chat completions treats
+                    # finish_reason) lets a broken HTTP tail after it keep the
+                    # complete turn. Tool/argument checks below still apply.
+                    stream_finished = True
                 if isinstance(event.get("usage"), dict):
                     delta_usage = _usage(event["usage"])
                     # message_delta normally reports output_tokens only; preserve
@@ -593,9 +629,17 @@ def chat_completion_turn(
 
         if should_interrupt is not None and should_interrupt():
             raise AnthropicMessagesInterrupted("".join(text_parts))
+        # stream_finished is set either by message_stop or by a message_delta
+        # stop_reason. Without one of those terminal markers every truncation
+        # stays fail-closed, including a plain EOF.
         if not stream_finished:
-            raise ProviderTransportError("upstream streaming response closed without a completion marker")
-        if any("_input_json" in block for block in blocks.values()):
+            raise _missing_completion_marker(stream_failure)
+        open_tool_arguments = any("_input_json" in block for block in blocks.values())
+        if open_tool_arguments:
+            # Incomplete arguments can never be dispatched, even after a
+            # stop_reason; report it as an incomplete stream, not a tool turn.
+            if stream_failure is not None:
+                raise _missing_completion_marker(stream_failure)
             raise AnthropicMessagesError("stream ended before tool arguments were complete; no tools executed")
         content = [blocks[i] for i in sorted(blocks) if isinstance(blocks[i], dict) and blocks[i].get("type")]
         text, calls = _text_and_calls(content)

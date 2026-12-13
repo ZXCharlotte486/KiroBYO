@@ -1,9 +1,10 @@
 import test from 'node:test'
+import {readAllUi} from './_ui_sources.mjs'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {TASK_DECISION_MESSAGES, taskDecisionCopy} from '../ui/task_decision_locale.mjs'
 import {workspaceCopy} from '../ui/ux_locale_fallback.mjs'
-const src=readFileSync(new URL('../ui/index.mjs',import.meta.url),'utf8')
+const src=readAllUi()
 const trSource=src.slice(src.indexOf('function tr('),src.indexOf('function tOptional('))
 const createTr=new Function('ACTIVE_UI_LOCALE','ACTIVE_MESSAGES','EN_MESSAGES','taskDecisionCopy','workspaceCopy',trSource+'\nreturn tr')
 const required=["task_decision.title", "task_decision.description", "task_decision.model", "task_decision.local", "task_decision.method", "task_decision.cost", "task_decision.record_ai", "task_decision.record_fallback", "task_decision.record_local", "task_decision.record_skipped", "task_decision.reason", "task_decision.configured_model", "task_decision.fallback_reason", "task_decision.reason_manual_form", "task_decision.reason_manual_model", "task_decision.reason_manual_controls", "task_decision.reason_privacy", "task_decision.reason_host_options_pending", "task_decision.reason_background_or_delegated", "task_decision.reason_resume", "task_decision.reason_interrupted", "task_decision.reason_task_not_eligible", "task_decision.reason_decision_model_unavailable", "task_decision.reason_decision_model_unhealthy", "task_decision.reason_decision_transport_unavailable", "task_decision.reason_no_eligible_candidates", "task_decision.reason_decision_payload_unavailable", "task_decision.reason_invalid_decision", "task_decision.reason_route_not_admitted", "task_decision.reason_decision_invalid_output_budget", "task_decision.reason_decision_conflicting_output_budget", "task_decision.reason_no_eligible_decision", "task_decision.reason_ProviderError", "task_decision.reason_ValueError", "task_decision.reason_OSError", "task_decision.reason_TimeoutError", "task_decision.reason_RuntimeError", "task_decision.reason_TypeError", "task_decision.auto_default", "task_decision.fallback_badge"]

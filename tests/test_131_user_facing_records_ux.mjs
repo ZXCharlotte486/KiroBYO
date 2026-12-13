@@ -1,7 +1,8 @@
 import test from 'node:test'
+import {readAllUi} from './_ui_sources.mjs'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
-const source = readFileSync(new URL('../ui/index.mjs',import.meta.url),'utf8')
+const source = readAllUi()
 const css = readFileSync(new URL('../ui/styles.mjs',import.meta.url),'utf8')
 const records = source.slice(source.indexOf('function RecordsPage('),source.indexOf('\nfunction PluginZipField('))
 test('retired research workspace is not exposed',()=>{assert.ok(!source.includes('function RsiWorkspace('));assert.ok(!source.includes("api('/rsi/"))})

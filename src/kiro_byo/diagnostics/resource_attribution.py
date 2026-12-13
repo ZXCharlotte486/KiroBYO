@@ -84,15 +84,16 @@ def form_admission(session: Any) -> tuple[bool, str]:
     The reason strings are stable diagnostics consumed by ACP ingress evidence.
     """
     source, _, _ = attribute_session(session)
+    # User-requested policy: forms are no longer restricted by source. Every
+    # Crew scenario (background, knowledge-channel, cron, workflow, heartbeat,
+    # consolidation, custom agents, etc.) now receives a form, like interactive
+    # chat; the owner accepts the extra token cost and may pin a concrete model
+    # per task instead. The two zero-tool Crew utility agents stay exempt
+    # because they run without tools by design. Scope selection only; not
+    # permission or commercial admission.
     if getattr(getattr(session, 'agent', None), 'agent_id', '') in {'kirocrew-lite', 'kirocrew-knowledge'}:
         return False, 'crew_utility_agent'
-    if source in FORM_SOURCES:
-        return True, 'form_source'
-    options = getattr(session, 'host_options', None)
-    # Generic ACP clients without a Crew role retain ordinary chat semantics.
-    if not getattr(options, 'crew_managed', False) and source in {'unknown', 'custom_agent'}:
-        return True, 'generic_client_default'
-    return False, 'non_form_source'
+    return True, 'form_source' if source in FORM_SOURCES else 'form_unrestricted'
 
 
 def session_form_allowed(session: Any) -> bool:

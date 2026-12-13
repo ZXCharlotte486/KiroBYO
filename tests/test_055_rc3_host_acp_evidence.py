@@ -5,6 +5,7 @@ from datetime import datetime, timezone, timedelta
 import json
 import os
 from pathlib import Path
+from tests._ui_sources import read_all_ui
 import threading
 
 from kiro_byo import host_acp_evidence as evidence
@@ -110,7 +111,7 @@ def test_legacy_spawn_has_no_exe_requirement_and_member_gate_has_active_mode_che
 
 def test_ui_and_languages_report_observation_without_fake_bot_success():
     root=Path(__file__).resolve().parents[1]
-    ui=(root/'ui/index.mjs').read_text(encoding='utf-8')
+    ui=read_all_ui()
     assert 'i.acp_child_response_observed?' in ui
     assert "i.native_registration?.bot_worker_source?.gates?.ACP_BACKENDS_MEMBER_CAPABILITIES!=='declared'" in ui
     for lang in ('zh-CN','zh-TW','en','ja','ko'):

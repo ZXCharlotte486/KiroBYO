@@ -1,8 +1,8 @@
 """The 0.5.5 management sidebar keeps rounded icon badges across themes."""
 from pathlib import Path
+from tests._ui_sources import read_all_ui
 
-SRC = Path(__file__).resolve().parents[1] / "ui" / "index.mjs"
-CSS = SRC.with_name("styles.mjs")
+CSS = Path(__file__).resolve().parents[1] / "ui" / "styles.mjs"
 
 
 def test_navigation_icon_badges_survive_flat_style_reset():
@@ -23,14 +23,14 @@ def test_navigation_icon_badges_survive_flat_style_reset():
 
 
 def test_navigation_order_and_handlers_unchanged():
-    ui = SRC.read_text(encoding="utf-8")
+    ui = read_all_ui()
     assert "...nav.map(([id,label])=>h('button'" in ui
     assert "onClick:()=>navigate(id)" in ui
     assert "h('span',{className:'ka-ic'},h(NavIcon,{name:id,framed:true}))" in ui
 
 
 def test_light_sidebar_contrast_covers_optional_mode_entries():
-    ui = SRC.read_text(encoding="utf-8")
+    ui = read_all_ui()
     css = CSS.read_text(encoding="utf-8")
     section = css[css.index('.ka-root:not([data-ka-scheme="dark"]) .ka-side_navwrap .ka-navbtn{'.replace("side_navwrap","side-navwrap")):]
     assert '.ka-root:not([data-ka-scheme="dark"]) .ka-side-navwrap .ka-navbtn{' in section
@@ -38,7 +38,7 @@ def test_light_sidebar_contrast_covers_optional_mode_entries():
     assert 'color:color-mix(in srgb,var(--ka-text) 75%,var(--bg))' in section
     assert 'border-color:color-mix(in srgb,var(--ka-accent) 33%,var(--ka-border-soft))' in section
     # Optional links use the same navigation style, not a separate implementation.
-    assert "...(hasModes?[['modes',tr(" in ui
+    assert "const nav=TAB_META.filter(([id])=>id!=='modes'||hasModes)" in ui
     assert "...(hasRsi?[['rsi','RSI']]:[])" not in ui
     assert "const hasModes=!!status.mode_plugins?.mode_available" in ui
     assert "const hasRsi=!!status.rsi?.enabled" not in ui

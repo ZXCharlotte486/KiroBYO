@@ -2,6 +2,7 @@
 from __future__ import annotations
 import json
 from pathlib import Path
+from tests._ui_sources import read_all_ui
 
 from backend.engine_panel import panel_snapshot, project_host_and_native_status
 
@@ -47,7 +48,7 @@ def test_no_fake_installed_claim_when_only_native_candidate_exists(tmp_path):
 
 
 def test_app_installer_exposes_guarded_preflight_not_exe_block():
-    ui=(ROOT/'ui/index.mjs').read_text(encoding='utf-8')
+    ui=read_all_ui()
     routes=(ROOT/'backend/routes.py').read_text(encoding='utf-8')
     assert "const crew=h('div',{className:'ka-col'},hostIntegrationPanel)" in ui
     assert "i.source_contract_status==='passed'&&i.supported===true" in ui

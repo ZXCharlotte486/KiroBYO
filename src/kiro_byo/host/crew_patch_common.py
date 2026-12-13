@@ -565,7 +565,7 @@ _KIRO_BYO_MODEL_HELPER_BOTFIX1 = r'''async def _kiro_byo_models(request: web.Req
             model_rows.append(
                 {
                     "model_name": public_id,
-                    "display_name": model.name,
+                    "display_name": model.wire_model_id,
                     "description": "",
                     # Display-only metadata consumed by BYO's Crew chat bridge.
                     # The model_name and native onSelect flow remain untouched.
@@ -758,7 +758,7 @@ _KIRO_BYO_MODEL_HELPER_PRE_CONTEXT_SYNC = r'''async def _kiro_byo_models(request
             model_rows.append(
                 {
                     "model_name": public_id,
-                    "display_name": model.name,
+                    "display_name": model.wire_model_id,
                     "description": "",
                     # Display-only metadata consumed by BYO's Crew chat bridge.
                     # The model_name and native onSelect flow remain untouched.

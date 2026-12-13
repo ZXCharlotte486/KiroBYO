@@ -1,10 +1,11 @@
 import test from 'node:test'
+import {readAllUi} from './_ui_sources.mjs'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {fileURLToPath} from 'node:url'
 import {createLocaleCoordinator,canShowLocalizedPage} from '../ui/locale_gate.mjs'
 
-const ui=readFileSync(fileURLToPath(new URL('../ui/index.mjs',import.meta.url)),'utf8')
+const ui=readAllUi()
 const deferred=()=>{let resolve,reject;const promise=new Promise((yes,no)=>{resolve=yes;reject=no});return {promise,resolve,reject}}
 const choice=preference=>preference==='auto'?'zh-CN':preference
 

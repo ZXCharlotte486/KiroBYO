@@ -86,13 +86,49 @@ def public_model_ids(models: Sequence[ModelSpec]) -> dict[str, str]:
         used.add(_host_fold(candidate))
     return result
 
+def _unique_case_insensitive_model_id(
+    rows: Sequence[tuple[ProviderSpec, ModelSpec]], key: str,
+    enabled_provider_ids: frozenset[str] | None,
+    raw_allowed: Callable[[ModelSpec], bool],
+) -> tuple[ProviderSpec, ModelSpec] | None:
+    """Accept a differently-cased raw model ID only when it names one model.
+
+    Last-resort safety net for pins whose spelling differs from the stored
+    model ID by case alone. Disabled providers may not supply the match, and the
+    caller's admission predicate still applies. Exactly one candidate is
+    required: zero or several candidates return ``None`` so the caller reports
+    an unknown/ambiguous pin instead of guessing. A key that folds onto another
+    deployment's display name or model ID keeps the existing name-collision
+    fence: case-insensitive ID matching must never select the other owner.
+    """
+    folded = key.casefold()
+    candidates = [
+        (provider, model) for provider, model in rows
+        if (enabled_provider_ids is None or provider.id in enabled_provider_ids)
+        and model.model_id.casefold() == folded
+        and raw_allowed(model)
+    ]
+    if len(candidates) != 1:
+        return None
+    provider, model = candidates[0]
+    host_folded = _host_fold(key)
+    if any(other.key != model.key and raw_allowed(other) and
+           host_folded in {_host_fold(other.name), _host_fold(other.model_id)}
+           for _, other in rows):
+        return None
+    return provider, model
+
+
 def resolve_identity(providers: Sequence[ProviderSpec], labels: dict[str, str], key: str,
-                     *, raw_allowed: Callable[[ModelSpec], bool] | None = None
+                     *, raw_allowed: Callable[[ModelSpec], bool] | None = None,
+                     enabled_provider_ids: frozenset[str] | None = None,
                      ) -> tuple[ProviderSpec, ModelSpec] | None:
     """Canonical keys and unique public labels precede optional legacy raw IDs.
 
     Resolve against the complete catalogue, not a filtered candidate list.
     A subsequent eligibility rejection must never resolve to a different model.
+    ``enabled_provider_ids`` restricts only the case-insensitive model-ID
+    fallback; exact/legacy/raw matching is unchanged.
     """
     key = str(key or '').strip()
     if not key or _reserved(key):
@@ -110,14 +146,20 @@ def resolve_identity(providers: Sequence[ProviderSpec], labels: dict[str, str], 
                    {_host_fold(other.name), _host_fold(other.model_id),
                     _host_fold(legacy[other.key]), _host_fold(other.key)} for _, other in rows):
             return owner, model
-    if raw_allowed is None:
-        return None
-    raw = [(p, m) for p, m in rows if key == m.model_id and raw_allowed(m)]
-    if len(raw) != 1:
-        return None
-    # A native spelling alias must not silently select one of two owners.
-    if any(other.key != raw[0][1].key and raw_allowed(other) and
-           _host_fold(key) in {_host_fold(other.name), _host_fold(other.model_id)}
-           for _, other in rows):
-        return None
-    return raw[0]
+    if raw_allowed is not None:
+        raw = [(p, m) for p, m in rows if key == m.model_id and raw_allowed(m)]
+        if len(raw) > 1:
+            return None
+        if len(raw) == 1:
+            # A native spelling alias must not silently select one of two owners.
+            if any(other.key != raw[0][1].key and raw_allowed(other) and
+                   _host_fold(key) in {_host_fold(other.name), _host_fold(other.model_id)}
+                   for _, other in rows):
+                return None
+            return raw[0]
+        # No exact spelling matched. Accept a case-insensitive model-ID spelling
+        # only when enabled providers offer exactly one candidate (see helper).
+        # It stays inside the raw-allowed branch: when a caller forbids raw IDs,
+        # a differently-cased raw ID is no more admissible than an exact one.
+        return _unique_case_insensitive_model_id(rows, key, enabled_provider_ids, raw_allowed)
+    return None

@@ -46,6 +46,14 @@ __PROVIDER_GROUPS__
         if (!document.querySelector('[data-testid="composer-model-chip"]') || !TYPE.test(modelWire(owner)))
           captions[h].removeAttribute('data-kiro-byo-type-wire-caption');
       }
+      var modelCaptions = document.querySelectorAll('[data-kiro-byo-model-wire-caption]');
+      for (var mc = 0; mc < modelCaptions.length; mc++) {
+        var mOwner = modelCaptions[mc].closest('button[role="option"]');
+        var mWire = modelWire(mOwner);
+        if (!document.querySelector('[data-testid="composer-model-chip"]') ||
+            !Object.prototype.hasOwnProperty.call(providerGroupsById, mWire))
+          modelCaptions[mc].removeAttribute('data-kiro-byo-model-wire-caption');
+      }
       if (!document.querySelector('[data-testid="composer-model-chip"]')) {
         restoreProviderRows();
         return;
@@ -114,7 +122,7 @@ __PROVIDER_GROUPS__
           var groupTitle = (names && names.group) || '形态 · 可手动切换';
           firstType.setAttribute('data-kiro-byo-crew11-type-first', '1');
           firstType.setAttribute('data-kiro-byo-crew11-group-label',
-            '「' + groupTitle.replace(/\s*·\s*/, '·').replace(/^「|」$/g, '') + '」');
+            groupTitle.replace(/\s*·\s*/, '·').replace(/^「|」$/g, ''));
         }
         // Only the conversation picker hides wire captions. Never change the
         // model ID attribute, Type description, checkmark or Settings pickers.
@@ -123,6 +131,8 @@ __PROVIDER_GROUPS__
           if (typeWire.indexOf(PREFIX) === 0) {
             hideTypeWireCaption(rows[t2], typeWire);
             localizeGaiaPickerDescription(rows[t2], typeWire);
+          } else if (Object.prototype.hasOwnProperty.call(providerGroupsById, typeWire)) {
+            hideModelWireCaption(rows[t2], typeWire);
           }
         }
         if (firstModel) firstModel.setAttribute('data-kiro-byo-crew11-model-first', '1');

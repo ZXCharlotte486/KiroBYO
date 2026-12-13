@@ -300,13 +300,17 @@ class MacOSKeychainStore:
         return "macos-keychain"
 
     def get(self, ref: str) -> str | None:
-        proc = subprocess.run(
-            ["security", "find-generic-password", "-s", self.SERVICE, "-a", ref, "-w"],
-            text=True,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.DEVNULL,
-            check=False,
-        )
+        try:
+            proc = subprocess.run(
+                ["security", "find-generic-password", "-s", self.SERVICE, "-a", ref, "-w"],
+                text=True,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
+                check=False,
+                timeout=30,
+            )
+        except subprocess.TimeoutExpired:
+            return None
         if proc.returncode != 0:
             return None
         return proc.stdout.rstrip("\n")
@@ -334,12 +338,16 @@ class MacOSKeychainStore:
             raise CredentialStoreError(proc.stderr.strip() or "could not write macOS Keychain credential")
 
     def delete(self, ref: str) -> None:
-        subprocess.run(
-            ["security", "delete-generic-password", "-s", self.SERVICE, "-a", ref],
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            check=False,
-        )
+        try:
+            subprocess.run(
+                ["security", "delete-generic-password", "-s", self.SERVICE, "-a", ref],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                check=False,
+                timeout=30,
+            )
+        except subprocess.TimeoutExpired:
+            pass
 
     def exists(self, ref: str) -> bool:
         return self.get(ref) is not None
@@ -361,36 +369,48 @@ class LinuxSecretServiceStore:
         return ["service", "KiroBYO", "credential_ref", ref]
 
     def get(self, ref: str) -> str | None:
-        proc = subprocess.run(
-            ["secret-tool", "lookup", *self._attrs(ref)],
-            stdout=subprocess.PIPE,
-            stderr=subprocess.DEVNULL,
-            text=True,
-            check=False,
-        )
+        try:
+            proc = subprocess.run(
+                ["secret-tool", "lookup", *self._attrs(ref)],
+                stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
+                text=True,
+                check=False,
+                timeout=30,
+            )
+        except subprocess.TimeoutExpired:
+            return None
         if proc.returncode != 0:
             return None
         return proc.stdout.rstrip("\n")
 
     def set(self, ref: str, value: str) -> None:
-        proc = subprocess.run(
-            ["secret-tool", "store", "--label=Kiro BYO provider credential", *self._attrs(ref)],
-            input=value,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.PIPE,
-            text=True,
-            check=False,
-        )
+        try:
+            proc = subprocess.run(
+                ["secret-tool", "store", "--label=Kiro BYO provider credential", *self._attrs(ref)],
+                input=value,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.PIPE,
+                text=True,
+                check=False,
+                timeout=30,
+            )
+        except subprocess.TimeoutExpired as exc:
+            raise CredentialStoreError("Secret Service write timed out") from exc
         if proc.returncode != 0:
             raise CredentialStoreError(proc.stderr.strip() or "could not write Secret Service credential")
 
     def delete(self, ref: str) -> None:
-        subprocess.run(
-            ["secret-tool", "clear", *self._attrs(ref)],
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            check=False,
-        )
+        try:
+            subprocess.run(
+                ["secret-tool", "clear", *self._attrs(ref)],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                check=False,
+                timeout=30,
+            )
+        except subprocess.TimeoutExpired:
+            pass
 
     def exists(self, ref: str) -> bool:
         return self.get(ref) is not None

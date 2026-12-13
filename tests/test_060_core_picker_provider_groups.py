@@ -5,6 +5,7 @@ The browser smoke is optional on build agents without Chromium/Playwright.
 """
 from __future__ import annotations
 
+import json
 import shutil
 import subprocess
 from pathlib import Path
@@ -12,11 +13,19 @@ from pathlib import Path
 import pytest
 
 from kiro_byo.host import model_labels as crew11_model_labels
+from kiro_byo.paths import use_app_home
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="Node unavailable")
 def test_core_picker_bridge_has_valid_js_and_explicit_backend_guard(tmp_path: Path):
-    block = crew11_model_labels.block()
+    # The picker heading is locale-resolved; pin zh-CN so the Chinese
+    # assertion does not depend on the machine's ambient UI preference.
+    (tmp_path / "config").mkdir()
+    (tmp_path / "config" / "providers.json").write_text(
+        json.dumps({"preferences": {"ui_language": "zh-CN"}}), encoding="utf-8"
+    )
+    with use_app_home(tmp_path):
+        block = crew11_model_labels.block()
     start = block.index('<script id="kiro-byo-crew11-model-labels">')
     start = block.index('>', start) + 1
     end = block.index('</script>', start)

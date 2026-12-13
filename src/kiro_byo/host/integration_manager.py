@@ -991,6 +991,20 @@ def quick_integration_status(app_root: Path, app_home: Path) -> dict[str, Any]:
 
 
 def integration_status(app_root: Path, app_home: Path) -> dict[str, Any]:
+    """Audit the installed integration against *app_home*'s own settings.
+
+    Dashboard discovery regenerates the expected guard block, which includes
+    the persisted host locale. Resolve it from the requested home rather than
+    the process ambient (which may still point at a source checkout or another
+    Crew data directory).
+    """
+    from ..paths import use_app_home
+
+    with use_app_home(app_home):
+        return _integration_status(app_root, app_home)
+
+
+def _integration_status(app_root: Path, app_home: Path) -> dict[str, Any]:
     # The native-only App deliberately omits the historical overlay and patch
     # generators. This public status helper must still be callable there:
     # absence of a source-patch tool is not an integration failure.
@@ -1836,6 +1850,23 @@ def _apply_install_plan(plan: dict[str, Any], touched_seams: list[dict[str, Any]
 
 
 def install_from_app(app_root: Path, app_home: Path, *, version: str, confirm_host_modification: bool = False) -> dict[str, Any]:
+    """Install/update the ACP integration transactionally.
+
+    The whole transaction is bound to *app_home*. Plan generation and the
+    post-write verification both read host localization from that home; leaving
+    them on the process-ambient home makes a first install bake in the wrong
+    language and a later status read report the asset as stale.
+    """
+    from ..paths import use_app_home
+
+    with use_app_home(app_home):
+        return _install_from_app(
+            app_root, app_home, version=version,
+            confirm_host_modification=confirm_host_modification,
+        )
+
+
+def _install_from_app(app_root: Path, app_home: Path, *, version: str, confirm_host_modification: bool = False) -> dict[str, Any]:
     """Install/update the ACP integration transactionally.
 
     The transactional installer has two invariants that older installers did not have:

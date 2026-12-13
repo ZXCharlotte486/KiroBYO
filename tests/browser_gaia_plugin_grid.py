@@ -4,8 +4,9 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 ROOT=Path(__file__).resolve().parents[1]
 JS=r'''
-import {readFileSync} from 'node:fs';import {CSS} from './ui/styles.mjs';import {WORKSPACE_CSS} from './ui/workspace.mjs';
-const src=readFileSync('./ui/index.mjs','utf8');const section=src.slice(src.indexOf('  const modeCards='),src.indexOf('  // Source mode stays visible'));const picker=src.slice(src.indexOf('function PluginZipField('),src.indexOf('function SettingsPage('));
+import {readFileSync,readdirSync} from 'node:fs';import {CSS} from './ui/styles.mjs';import {WORKSPACE_CSS} from './ui/workspace.mjs';
+function readAllUi(){const dir='./ui';return readdirSync(dir).filter(f=>f.endsWith('.mjs')).sort().map(f=>readFileSync(dir+'/'+f,'utf8')).join('');}
+const src=readAllUi();const section=src.slice(src.indexOf('  const modeCards='),src.indexOf('  // Source mode stays visible'));const picker=src.slice(src.indexOf('function PluginZipField('),src.indexOf('function SettingsPage('));
 const h=(tag,props,...children)=>typeof tag==='function'?tag({...props,children}):({tag,props:props||{},children});
 const render=new Function('h','tr','modePluginInfo','modePluginBusy','modePluginFiles','zipValidation','choosePluginZip','modePluginAction','modePluginMessage',picker+section+';return plugins');
 const esc=x=>String(x).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));

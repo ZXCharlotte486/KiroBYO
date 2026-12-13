@@ -217,8 +217,12 @@ def test_native_delegation_does_not_disable_ordinary_decisions():
     route=SimpleNamespace(decision=SimpleNamespace(pack='tiga',policy='multi')); config=SimpleNamespace(form_decision_mode='ai',mode_pack='tiga')
     assert fd.decision_allowed(config,session,route,'Compare implementation alternatives')
     assert fd.decision_allowed(config,session,route,'Hello')
+    # Opened policy: delegated/background turns judge like chat; only the
+    # zero-tool utility agents stay exempt upstream (form_admission).
     session.host_options=CrewSessionOptions(orchestration_role='worker')
-    assert not fd.decision_allowed(config,session,route,'Compare implementation alternatives')
+    assert fd.decision_allowed(config,session,route,'Compare implementation alternatives')
+    session.host_options=CrewSessionOptions(attribution_channel='subagent')
+    assert fd.decision_allowed(config,session,route,'Compare implementation alternatives')
 
 
 def test_large_inventory_keeps_form_representatives_and_bounds(packs, monkeypatch):

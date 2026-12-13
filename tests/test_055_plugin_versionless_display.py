@@ -1,9 +1,10 @@
 """Plugin version numbers are internal technical metadata, not UI decorations."""
 from pathlib import Path
+from tests._ui_sources import read_all_ui
 
 
 def test_plugin_management_hides_plugin_versions():
-    ui=(Path(__file__).resolve().parents[1] / 'ui/index.mjs').read_text(encoding='utf-8')
+    ui=read_all_ui()
     assert "`RSI v${rsiInfo.version||'—'}`" not in ui
     assert "`版本 ${plugin.version||'—'}`" not in ui
     assert "plugin.id==='gaia'" in ui

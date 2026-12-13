@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from tests._ui_sources import read_all_ui
 
 from kiro_byo.models.model_runtime_evidence import model_runtime_evidence
 from kiro_byo.diagnostics.runtime_trace import RuntimeTraceStore
@@ -76,7 +77,7 @@ def test_existing_trace_store_is_reused_and_full_user_content_is_redacted_from_p
 def test_runtime_endpoint_remains_for_diagnostics_but_drawer_does_not_fetch_it():
     root=Path(__file__).resolve().parents[1]
     routes=(root/'backend/routes.py').read_text('utf-8')
-    ui=(root/'ui/index.mjs').read_text('utf-8')
+    ui=read_all_ui()
     assert 'AppRoute("GET", "/providers/{provider_id}/model-runtime-evidence"' in routes
     assert 'async def get_model_runtime_evidence(' in routes
     assert 'provider is None or not any(m.model_id == model_id' in routes

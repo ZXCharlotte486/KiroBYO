@@ -1,9 +1,10 @@
 import test from 'node:test'
+import {readAllUi} from './_ui_sources.mjs'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {WORKSPACE_COPY,workspaceCopy} from '../ui/ux_locale_fallback.mjs'
 import {WORKSPACE_CSS} from '../ui/workspace.mjs'
-const ui=readFileSync(new URL('../ui/index.mjs',import.meta.url),'utf8')
+const ui=readAllUi()
 test('workspace labels and concise mode copy are bundled for all supported languages',()=>{
   for(const loc of ['zh-CN','zh-TW','en','ja','ko']){
     const dict=JSON.parse(readFileSync(new URL(`../src/kiro_byo/locales/${loc}.json`,import.meta.url),'utf8'))
@@ -15,7 +16,7 @@ test('workspace labels and concise mode copy are bundled for all supported langu
   }
   assert.match(ui,/workspaceCopy\(key,ACTIVE_UI_LOCALE\)/)
   assert.ok(ui.includes('sidebar_description`'))
-  assert.match(WORKSPACE_CSS,/ka-side-config-desc\{flex:0 0 auto;[^}]*overflow:visible/)
+  assert.match(WORKSPACE_CSS,/ka-side-config-desc\{[^}]*flex:0 0 auto;[^}]*overflow:visible/)
   assert.doesNotMatch(WORKSPACE_CSS,/ka-side-config-desc\{[^}]*overflow-y:auto/)
 })
 

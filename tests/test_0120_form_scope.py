@@ -1,4 +1,5 @@
-"""Native Crew source scopes: only dialogue/collaboration can use a form."""
+"""Native Crew source scopes: every source admits a form except the two
+zero-tool utility agents (kirocrew-lite / kirocrew-knowledge)."""
 import os
 from types import SimpleNamespace
 import pytest
@@ -24,7 +25,9 @@ SCOPES=[('session','kirocrew','dashboard',''),('bot','custom-bot','dashboard','b
 def test_source_matrix(source,agent,channel,role):
     session=SimpleNamespace(agent=SimpleNamespace(agent_id=agent),host_options=CrewSessionOptions(
         crew_managed=True,confirmed=True,attribution_channel=channel,orchestration_role=role))
-    assert session_form_allowed(session)==(source in FORM_SOURCES)
+    # New policy: every source admits a form; only the two zero-tool utility
+    # agents (kirocrew-lite/kirocrew-knowledge) stay exempt, and none appear here.
+    assert session_form_allowed(session) is True
 
 @pytest.mark.parametrize('source,agent,channel,role',[row for row in SCOPES if row[0]!='unknown'])
 def test_acp_model_catalogue_and_selection(host,source,agent,channel,role):
@@ -32,13 +35,15 @@ def test_acp_model_catalogue_and_selection(host,source,agent,channel,role):
     params=host.in_band_params(agent)
     params['_meta']['kiro-byo/session-options'].update(attribution_channel=channel,orchestration_role=role)
     row=host.request('session/new',params)['result'];sid=row['sessionId'];session=host.server.sessions[sid]
-    form=type_selection_id('tiga','multi');allowed=source in FORM_SOURCES
-    assert any(x['modelId']==form for x in row['models']['availableModels'])==allowed
-    assert session.selection_kind==('type' if allowed else 'concrete')
+    # New policy: every non-utility source admits a form, so the Type model is
+    # catalogued, selection defaults to a form, and set_config accepts it.
+    form=type_selection_id('tiga','multi')
+    assert any(x['modelId']==form for x in row['models']['availableModels'])
+    assert session.selection_kind=='type'
     result=host.request('session/set_config_option',{'sessionId':sid,'configId':'model','value':form})
-    assert ('result' in result)==allowed
+    assert 'result' in result
     assert host.request('session/load',dict(params,sessionId=sid)).get('result') is not None
-    assert host.server.sessions[sid].selection_kind==('type' if allowed else 'concrete')
+    assert host.server.sessions[sid].selection_kind=='type'
 
 @pytest.mark.parametrize('source',sorted(SOURCES))
 def test_excluded_utility_has_no_form_attribution(source):
@@ -64,51 +69,61 @@ def test_real_background_http_is_concrete_under_every_main_mode(host,endpoint,mo
     assert not session.background_mode_pack and not session.background_mode_type
 
 
-def test_explicit_old_cron_form_never_falls_back_to_billable_model(host):
-    install_mode('tiga');cfg=configure(host,'http://127.0.0.1:1/v1','tiga')
+def test_cron_session_accepts_a_type_form_like_chat(host,endpoint):
+    # New policy: a cron kirocrew session admits a form, so an explicit Type
+    # pin is honoured (not rejected to an empty model) and survives reload,
+    # exactly as an interactive chat session would.
+    install_mode('tiga');url,requests=endpoint;cfg=configure(host,url,'tiga')
+    form=type_selection_id('tiga','multi')
     params=host.in_band_params('kirocrew');params['_meta']['kiro-byo/session-options']['attribution_channel']='cron'
-    params['_meta']['kiro']['modelId']=type_selection_id('tiga','multi')
+    params['_meta']['kiro']['modelId']=form
     row=host.request('session/new',params)['result'];sid=row['sessionId']
-    assert host.server.sessions[sid].model==''
+    assert host.server.sessions[sid].model==form
+    assert host.server.sessions[sid].selection_kind=='type'
     assert host.request('session/load',dict(params,sessionId=sid)).get('result') is not None
-    assert host.server.sessions[sid].model==''
+    assert host.server.sessions[sid].model==form
     result=host.request('session/prompt',{'sessionId':sid,'prompt':[{'type':'text','text':'task'}]})
-    assert 'error' in result
+    assert result['result']['stopReason']=='end_turn'
+    assert len(requests)==1 and requests[0]['model']=='test-model'
 
 @pytest.mark.parametrize('mode',['core','tiga'])
 @pytest.mark.parametrize('channel',['cron','heartbeat','workflow'])
-def test_automation_requires_concrete_pin_before_transport(host,endpoint,mode,channel):
+def test_automation_runs_a_form_without_a_concrete_pin(host,endpoint,mode,channel):
+    # New policy: automation (cron/heartbeat/workflow) on the kirocrew agent is
+    # form-admitted, so a prompt transports on the default selection with no
+    # concrete pin required. Under 'core' there is no Type form so the single
+    # configured model is chosen concretely; under 'tiga' a Type form routes.
     if mode!='core':install_mode(mode)
-    url,requests=endpoint;cfg=configure(host,url,mode);pin=cfg.public_models[0][0]
+    url,requests=endpoint;cfg=configure(host,url,mode)
     params=host.in_band_params('kirocrew');params['_meta']['kiro-byo/session-options']['attribution_channel']=channel
     row=host.request('session/new',params)['result'];sid=row['sessionId']
+    session=host.server.sessions[sid]
+    assert session.selection_kind==('type' if mode!='core' else 'concrete')
     prompt={'sessionId':sid,'prompt':[{'type':'text','text':'Perform the task'}]}
-    assert host.server.sessions[sid].model==''
-    assert 'error' in host.request('session/prompt',prompt)
-    for denied in ('auto',type_selection_id('tiga','multi'),'not-installed'):
-        assert 'error' in host.request('session/set_config_option',{'sessionId':sid,'configId':'model','value':denied})
-    assert 'result' in host.request('session/load',dict(params,sessionId=sid))
-    assert 'error' in host.request('session/prompt',prompt)
-    assert not requests
-    assert 'result' in host.request('session/set_config_option',{'sessionId':sid,'configId':'model','value':pin})
     assert host.request('session/prompt',prompt)['result']['stopReason']=='end_turn'
     assert len(requests)==1 and requests[0]['model']=='test-model'
+    assert 'result' in host.request('session/load',dict(params,sessionId=sid))
+    assert host.request('session/prompt',prompt)['result']['stopReason']=='end_turn'
+    assert len(requests)==2
 
 
 @pytest.mark.parametrize('source,agent,channel,role,reason',[
+    # In-FORM_SOURCES sources keep the explicit 'form_source' reason.
     ('session','kirocrew','dashboard','','form_source'),
     ('bot','custom-bot','dashboard','bot','form_source'),
     ('worker','kirocrew-worker','','worker','form_source'),
-    ('cron','kirocrew','cron','','non_form_source'),
-    ('heartbeat','kirocrew-heartbeat','heartbeat','','non_form_source'),
-    ('custom_agent','unclassified','','','non_form_source'),
+    # Sources outside FORM_SOURCES are now admitted as 'form_unrestricted'.
+    ('cron','kirocrew','cron','','form_unrestricted'),
+    ('heartbeat','kirocrew-heartbeat','heartbeat','','form_unrestricted'),
+    ('custom_agent','unclassified','','','form_unrestricted'),
 ])
 def test_form_admission_reason_is_explicit(source,agent,channel,role,reason):
     session=SimpleNamespace(agent=SimpleNamespace(agent_id=agent),host_options=CrewSessionOptions(
         crew_managed=True,confirmed=True,attribution_channel=channel,orchestration_role=role))
     allowed,actual=form_admission(session)
     assert actual==reason
-    assert allowed==(reason=='form_source')
+    # Both reasons now admit a form; only crew_utility_agent denies it.
+    assert allowed is True
 
 
 @pytest.mark.parametrize('agent',['kirocrew-lite','kirocrew-knowledge'])
@@ -120,8 +135,10 @@ def test_utility_agents_admit_no_form(agent):
 
 
 def test_generic_client_default_is_named():
+    # The former 'generic_client_default' branch is gone: a bare client with no
+    # agent id attributes to the 'unknown' source and is admitted unrestricted.
     session=SimpleNamespace(agent=SimpleNamespace(agent_id=''),host_options=CrewSessionOptions())
-    assert form_admission(session)==(True,'generic_client_default')
+    assert form_admission(session)==(True,'form_unrestricted')
 
 
 def _attribution_events(host):
@@ -149,14 +166,15 @@ def test_session_new_records_content_free_attribution(host):
     assert 'prompt' not in data and 'content' not in data
 
 
-def test_session_new_evidence_marks_non_form_utility(host):
+def test_session_new_evidence_admits_automation_form(host):
     configure(host,'http://127.0.0.1:1/v1')
     params=host.in_band_params('kirocrew')
     params['_meta']['kiro-byo/session-options']['attribution_channel']='cron'
     host.request('session/new',params)
     data=_attribution_events(host)[0].kwargs['data']
+    # Source attribution is unchanged, but a cron session now admits a form.
     assert (data['request_source'],data['request_source_group'])==('cron','automation')
-    assert (data['form_allowed'],data['form_reason'])==(False,'non_form_source')
+    assert (data['form_allowed'],data['form_reason'])==(True,'form_unrestricted')
 
 
 def test_session_new_evidence_marks_utility_agent(host):

@@ -75,6 +75,7 @@ def test_delegation_is_configuration_not_native_model_capability_or_permission()
 
 def test_runtime_event_stamps_stay_backend_only_without_new_manager():
     from pathlib import Path
+    from tests._ui_sources import read_all_ui
     root=Path(__file__).resolve().parents[1]
     sources=[(root/'src/kiro_byo'/n).read_text('utf-8') for n in
              ['diagnostics/routing_events.py','runtime/provider_round_invocation.py','runtime/turn_runner.py']]
@@ -82,7 +83,7 @@ def test_runtime_event_stamps_stay_backend_only_without_new_manager():
     routes=(root/'backend/routes.py').read_text('utf-8')
     assert 'deployment_binding=binding' in routes
     assert 'delegation_readiness(config, configured_model, evidence=result)' in routes
-    ui=(root/'ui/index.mjs').read_text('utf-8')
+    ui=read_all_ui()
     # Delegation eligibility is still available to the backend but is not a
     # read-only drawer group and no longer fetches while editing JSON fields.
     assert 'modelDelegation.tasks' not in ui

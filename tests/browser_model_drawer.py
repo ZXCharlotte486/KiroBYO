@@ -6,11 +6,12 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 ROOT=Path(__file__).resolve().parents[1]
 JS=r'''
-import {readFileSync} from 'node:fs';
+import {readFileSync,readdirSync} from 'node:fs';
 import {CSS} from './ui/styles.mjs';
 import {WORKSPACE_CSS} from './ui/workspace.mjs';
 import {workspaceCopy} from './ui/ux_locale_fallback.mjs';
-const src=readFileSync('./ui/index.mjs','utf8');
+function readAllUi(){const dir='./ui';return readdirSync(dir).filter(f=>f.endsWith('.mjs')).sort().map(f=>readFileSync(dir+'/'+f,'utf8')).join('');}
+const src=readAllUi();
 const section=src.slice(src.indexOf('const MODALITIES='),src.indexOf('function ModelsPage('));
 const toolbar=src.slice(src.indexOf("h('div',{className:'ka-quiet-search-row ka-model-topbar'}"),src.indexOf("h('div',{className:'ka-model-workspace'}")).trim().replace(/,$/,'');
 const esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));

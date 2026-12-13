@@ -1,9 +1,10 @@
 import test from 'node:test'
+import {readAllUi} from './_ui_sources.mjs'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {UX_LOCALE_FALLBACK,uiCopy} from '../ui/ux_locale_fallback.mjs'
 
-const source=readFileSync(new URL('../ui/index.mjs',import.meta.url),'utf8')
+const source=readAllUi()
 const records=source.slice(source.indexOf('function RecordsPage('),source.indexOf('\nfunction PluginZipField('))
 const languages=['zh-CN','zh-TW','en','ja','ko']
 

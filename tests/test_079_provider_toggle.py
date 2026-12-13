@@ -4,6 +4,7 @@ import subprocess
 import sys
 import types
 from pathlib import Path
+from tests._ui_sources import read_all_ui
 from dataclasses import replace
 import pytest
 from kiro_byo.models import provider_admin
@@ -100,8 +101,8 @@ def test_crew_route_uses_request_home(tmp_path,monkeypatch):
 
 
 def test_crew_ui_switch_and_folded_group():
-    source=(Path(__file__).resolve().parents[1]/'ui/index.mjs').read_text()
-    function=source[source.index('function ProvidersPage('):source.index('// R3: display-only declarations')]
+    source=read_all_ui()
+    function=source[source.index('function ProvidersPage('):source.index('\nreturn {ProviderForm,ProvidersPage}')]
     js=r'''
 const vm=require('node:vm'),assert=require('node:assert/strict');
 let first=true,calls=[],reloads=0,notifications=[],invalidations=0;

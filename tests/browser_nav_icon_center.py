@@ -6,11 +6,12 @@ from html import escape
 from playwright.sync_api import sync_playwright
 ROOT=Path(__file__).resolve().parents[1]
 JS=r'''
-import {readFileSync} from 'node:fs';
+import {readFileSync,readdirSync} from 'node:fs';
 import {CSS} from './ui/styles.mjs';
 import {WORKSPACE_CSS} from './ui/workspace.mjs';
 import {WORKSPACE_COPY} from './ui/ux_locale_fallback.mjs';
-const src=readFileSync('./ui/index.mjs','utf8');
+function readAllUi(){const dir='./ui';return readdirSync(dir).filter(f=>f.endsWith('.mjs')).sort().map(f=>readFileSync(dir+'/'+f,'utf8')).join('');}
+const src=readAllUi();
 const code=src.slice(src.indexOf('const NAV_ICON_PATHS='),src.indexOf('function sidebarModeDetails'));
 const h=(tag,props,...children)=>`<${tag}${Object.entries(props||{}).filter(([k])=>k!=='key').map(([k,v])=>` ${k==='className'?'class':k==='strokeWidth'?'stroke-width':k==='strokeLinecap'?'stroke-linecap':k==='strokeLinejoin'?'stroke-linejoin':k}="${v}"`).join('')}>${children.join('')}</${tag}>`;
 const {NavIcon,keys}=new Function('h',code+';return {NavIcon,keys:Object.keys(NAV_ICON_PATHS)}')(h);
