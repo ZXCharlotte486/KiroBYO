@@ -61,12 +61,17 @@ class PosixPlatformAdapter:
     ) -> None:
         self._send(process, signal.SIGKILL, group=group, force=True)
 
-    def atomic_replace(self, source: Path, target: Path) -> None:
+    def atomic_replace(self, source: Path, target: Path, *, attempts: int = 5) -> None:
+        common.validate_replace_attempts(attempts)
         os.replace(source, target)
 
     @contextmanager
     def file_lock(
-        self, path: Path, *, timeout: float | None = common.DEFAULT_LOCK_TIMEOUT
+        self,
+        path: Path,
+        *,
+        timeout: float | None = common.DEFAULT_LOCK_TIMEOUT,
+        message: str | None = None,
     ) -> Iterator[None]:
         import fcntl
 
@@ -74,6 +79,8 @@ class PosixPlatformAdapter:
         path.parent.mkdir(parents=True, exist_ok=True)
         with path.open("a+b") as handle:
             if timeout is None:
+                # flock(LOCK_EX) blocks until acquired; it is a true blocking
+                # wait on POSIX (unlike msvcrt.LK_LOCK on Windows).
                 fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
             else:
                 common.retry_while_busy(
@@ -81,16 +88,21 @@ class PosixPlatformAdapter:
                         handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB
                     ),
                     timeout=timeout,
-                    message=f"timed out acquiring file lock: {path.name}",
+                    message=message or f"timed out acquiring file lock: {path.name}",
                 )
             try:
                 yield
             finally:
-                try:
-                    fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
-                except OSError:
-                    # Closing the handle also releases the lock.
-                    pass
+                # A failed unlock propagates, as the original call sites did;
+                # closing the handle still releases the lock.
+                fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+
+    def fsync_directory(self, path: Path) -> None:
+        fd = os.open(path, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
+        try:
+            os.fsync(fd)
+        finally:
+            os.close(fd)
 
     def user_config_dir(self, app_name: str) -> Path:
         xdg = os.environ.get("XDG_CONFIG_HOME", "").strip()

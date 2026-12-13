@@ -5,16 +5,16 @@ Never claim remote-tool exactly-once semantics based on this store.
 """
 from __future__ import annotations
 
-import errno
 import json
 import os
 import threading
-import time
 import uuid
 from collections import OrderedDict, deque
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Mapping
+
+from .platform import current_platform
 
 
 # Ordinary diagnostic ledgers are deliberately ring buffers. Unlike recovery
@@ -265,7 +265,8 @@ def _clear_unprotected_jsonl(path: Path, *, run_ids: set[str], session_ids: set[
             handle.writelines(kept)
             handle.flush()
             os.fsync(handle.fileno())
-        os.replace(temp, path)
+        # One attempt only: the original direct os.replace never retried.
+        _replace_with_retry(temp, path, attempts=1)
     finally:
         temp.unlink(missing_ok=True)
     return removed
@@ -275,66 +276,37 @@ def _clear_unprotected_jsonl(path: Path, *, run_ids: set[str], session_ids: set[
 def _file_transaction_lock(target: Path, *, timeout: float = 15.0):
     """Cross-process advisory lock on a *stable* sidecar, not the replaced JSON.
 
-    Uses stdlib primitives on Windows and POSIX. The lock file is deliberately
-    never unlinked: removing it could allow two processes to lock different
-    inodes and both believe they own a run. A timeout fails closed.
+    The platform adapter owns msvcrt/flock details and keeps the lock file
+    deliberately unlinked, so two processes cannot lock different inodes and
+    both believe they own a run. The lock file name, the 15 s default timeout,
+    the Windows 10 ms contention poll and TimeoutError-on-deadline semantics
+    are unchanged. A timeout fails closed.
     """
     target.parent.mkdir(parents=True, exist_ok=True)
     lock_path = target.with_name(target.name + ".lock")
     if lock_path.is_symlink() or (hasattr(lock_path, "is_junction") and lock_path.is_junction()):
         raise PermissionError("refusing a redirected durable state lock")
-    with lock_path.open("a+b") as handle:
-        handle.seek(0, os.SEEK_END)
-        if handle.tell() == 0:
-            handle.write(b"\0")
-            handle.flush()
-        acquired = False
-        deadline = time.monotonic() + timeout
-        while not acquired:
-            try:
-                if os.name == "nt":
-                    import msvcrt
-                    handle.seek(0)
-                    msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
-                else:
-                    import fcntl
-                    fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
-                acquired = True
-            except OSError as exc:
-                # Windows msvcrt commonly reports lock contention as EACCES.
-                # Invalid handles, disk/IO errors, etc. are not busy Turns.
-                if exc.errno not in (errno.EACCES, errno.EAGAIN, errno.EWOULDBLOCK, errno.EINTR):
-                    raise
-                if time.monotonic() >= deadline:
-                    raise TimeoutError(f"timed out acquiring durable state lock: {lock_path.name}")
-                time.sleep(0.01)
-        try:
-            yield
-        finally:
-            if os.name == "nt":
-                handle.seek(0)
-                msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
-            else:
-                fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+    # No sentinel byte is written into an empty lock file. Both msvcrt (region
+    # beyond EOF) and flock lock a zero-length file, and existing lock files
+    # written by older versions keep working.
+    with current_platform().file_lock(
+        lock_path,
+        timeout=timeout,
+        message=f"timed out acquiring durable state lock: {lock_path.name}",
+    ):
+        yield
 
 
 def _replace_with_retry(source: Path, target: Path, *, attempts: int = 5) -> None:
     """Bounded retry for Windows access/sharing/lock errors (5, 32, 33).
 
-    Access denied can be transient (AV/indexers) or permanent. Permanent
-    failures propagate; never fall back to non-atomic writes or change ACLs.
-    The caller remains responsible for its transaction/locking contract.
+    Delegates to the platform adapter with the original attempt count,
+    transient-code set and exponential backoff. Access denied can be transient
+    (AV/indexers) or permanent; permanent failures propagate and there is no
+    non-atomic fallback. The caller remains responsible for its
+    transaction/locking contract.
     """
-    if not 1 <= attempts <= 8:
-        raise ValueError("invalid atomic replace retry count")
-    for attempt in range(attempts):
-        try:
-            os.replace(source, target)
-            return
-        except OSError as exc:
-            if getattr(exc, "winerror", None) not in (5, 32, 33) or attempt == attempts - 1:
-                raise
-            time.sleep(min(0.025 * (2 ** attempt), 0.8))
+    current_platform().atomic_replace(source, target, attempts=attempts)
 
 
 def _atomic_json_write(path: Path, payload: Mapping[str, Any]) -> None:
@@ -352,18 +324,13 @@ def _atomic_json_write(path: Path, payload: Mapping[str, Any]) -> None:
             handle.flush()
             os.fsync(handle.fileno())
         _replace_with_retry(tmp, path)
-        if os.name != "nt":
-            # Directory fsync is unsupported on some filesystems. Do not
-            # misrepresent that as an unperformed rename (which already ran).
-            fd = None
-            try:
-                fd = os.open(path.parent, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
-                os.fsync(fd)
-            except OSError:
-                pass
-            finally:
-                if fd is not None:
-                    os.close(fd)
+        # Directory fsync is unsupported on some filesystems (and is a no-op
+        # on Windows). Do not misrepresent that as an unperformed rename
+        # (which already ran).
+        try:
+            current_platform().fsync_directory(path.parent)
+        except OSError:
+            pass
     finally:
         tmp.unlink(missing_ok=True)
 

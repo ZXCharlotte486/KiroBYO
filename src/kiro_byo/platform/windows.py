@@ -7,7 +7,6 @@ Windows specifics kept here: creation flags, console control events,
 
 from __future__ import annotations
 
-import errno
 import os
 import signal
 import subprocess
@@ -23,7 +22,6 @@ from .contracts import CONTRACT_VERSION, SignalKind, SpawnOptions
 # violation. Antivirus/indexers/readers commonly hold a destination handle
 # briefly without FILE_SHARE_DELETE. Permanent ACL/read-only errors propagate.
 _TRANSIENT_WINERRORS = frozenset({5, 32, 33})
-_REPLACE_ATTEMPTS = 5
 _REPLACE_BACKOFF_CAP = 0.8
 
 _SIGNAL_NAMES = {
@@ -88,58 +86,64 @@ class WindowsPlatformAdapter:
         except ProcessLookupError:
             pass
 
-    def atomic_replace(self, source: Path, target: Path) -> None:
-        for attempt in range(_REPLACE_ATTEMPTS):
+    def atomic_replace(self, source: Path, target: Path, *, attempts: int = 5) -> None:
+        common.validate_replace_attempts(attempts)
+        for attempt in range(attempts):
             try:
                 os.replace(source, target)
                 return
             except OSError as exc:
-                winerror = getattr(exc, "winerror", None)
-                transient = winerror in _TRANSIENT_WINERRORS or (
-                    winerror is None and exc.errno in (errno.EACCES, errno.EBUSY)
-                )
-                if not transient or attempt == _REPLACE_ATTEMPTS - 1:
+                # Match the original BYO retry contract exactly: only the
+                # explicit Win32 transient codes are retried. A missing
+                # winerror is not assumed transient.
+                transient = getattr(exc, "winerror", None) in _TRANSIENT_WINERRORS
+                if not transient or attempt == attempts - 1:
                     raise
                 time.sleep(min(0.025 * (2 ** attempt), _REPLACE_BACKOFF_CAP))
 
     @contextmanager
     def file_lock(
-        self, path: Path, *, timeout: float | None = common.DEFAULT_LOCK_TIMEOUT
+        self,
+        path: Path,
+        *,
+        timeout: float | None = common.DEFAULT_LOCK_TIMEOUT,
+        message: str | None = None,
     ) -> Iterator[None]:
         import msvcrt
 
         path = Path(path)
         path.parent.mkdir(parents=True, exist_ok=True)
         with path.open("a+b") as handle:
-            handle.seek(0, os.SEEK_END)
-            if handle.tell() == 0:
-                handle.write(b"\0")
-                handle.flush()
-
+            # Locking an empty region is supported by msvcrt and extends past
+            # EOF, so no sentinel byte is written. Existing one-byte locks
+            # from older versions remain compatible.
             def acquire() -> None:
                 handle.seek(0)
                 msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
 
             if timeout is None:
-                # msvcrt retries internally for roughly ten seconds; the caller
-                # explicitly chose the blocking primitive and accepts that.
+                # NOT an infinite wait: LK_LOCK retries internally roughly ten
+                # times (about ten seconds), then raises OSError. This matches
+                # the pre-consolidation mode lifecycle lock.
                 handle.seek(0)
                 msvcrt.locking(handle.fileno(), msvcrt.LK_LOCK, 1)
             else:
                 common.retry_while_busy(
                     acquire,
                     timeout=timeout,
-                    message=f"timed out acquiring file lock: {path.name}",
+                    message=message or f"timed out acquiring file lock: {path.name}",
                 )
             try:
                 yield
             finally:
-                try:
-                    handle.seek(0)
-                    msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
-                except OSError:
-                    # Closing the handle also releases the region lock.
-                    pass
+                # A failed unlock propagates, as the original call sites did;
+                # closing the handle still releases the region lock.
+                handle.seek(0)
+                msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
+
+    def fsync_directory(self, path: Path) -> None:
+        # Windows supports file fsync but no portable stdlib directory fsync.
+        return None
 
     def user_config_dir(self, app_name: str) -> Path:
         local = os.environ.get("LOCALAPPDATA", "").strip()

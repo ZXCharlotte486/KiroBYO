@@ -23,7 +23,7 @@ from enum import Enum
 from pathlib import Path
 from typing import Any, Protocol, runtime_checkable
 
-CONTRACT_VERSION = 1
+CONTRACT_VERSION = 2
 
 
 class SignalKind(str, Enum):
@@ -104,23 +104,47 @@ class PlatformAdapter(Protocol):
     ) -> None:
         """Force a child to stop, including its tree when ``group`` is set."""
 
-    def atomic_replace(self, source: Path, target: Path) -> None:
+    def atomic_replace(self, source: Path, target: Path, *, attempts: int = 5) -> None:
         """Atomically replace ``target`` with ``source`` on one filesystem.
 
-        Windows retries only transient sharing/access violations. Permanent
-        permission or cross-device errors propagate; there is no non-atomic
-        fallback.
+        ``attempts`` must be in ``1..8``. Windows retries only transient
+        sharing/access/lock violations (winerror 5/32/33) up to that many
+        times. Permanent permission or cross-device errors propagate; there is
+        no non-atomic fallback. POSIX has no retry loop and performs exactly
+        one ``os.replace``, but still validates ``attempts``.
         """
 
     def file_lock(
-        self, path: Path, *, timeout: float | None = 15.0
+        self,
+        path: Path,
+        *,
+        timeout: float | None = 15.0,
+        message: str | None = None,
     ) -> AbstractContextManager[None]:
         """Hold a cross-process advisory lock on ``path``.
 
         The lock file is created when absent and is never deleted by the
-        adapter, so two processes cannot lock different inodes. ``timeout=None``
-        requests the OS blocking primitive; a finite timeout raises
-        :class:`TimeoutError` instead of waiting forever.
+        adapter, so two processes cannot lock different inodes. The region is
+        locked even when the file is empty; the adapter does not write a
+        sentinel byte.
+
+        A finite ``timeout`` raises :class:`TimeoutError` with ``message`` (or
+        a default naming ``path.name``) when the lock is still contended.
+
+        ``timeout=None`` asks for the OS blocking primitive, whose real
+        semantics differ: POSIX ``flock(LOCK_EX)`` blocks indefinitely, while
+        Windows ``msvcrt.locking(LK_LOCK)`` retries internally only about ten
+        times (roughly ten seconds) and then raises ``OSError``. On Windows,
+        ``None`` therefore does *not* mean "wait forever".
+        """
+
+    def fsync_directory(self, path: Path) -> None:
+        """Flush a directory entry after a rename, where the OS supports it.
+
+        Windows has no portable stdlib directory fsync and this is a no-op.
+        POSIX opens the directory and calls ``os.fsync``; ``OSError``
+        propagates so callers can decide whether an unsupported filesystem may
+        be tolerated. Callers must not treat failure here as a failed rename.
         """
 
     def user_config_dir(self, app_name: str) -> Path:

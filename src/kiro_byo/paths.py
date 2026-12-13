@@ -70,6 +70,60 @@ def use_app_home(path: str | Path):
         _APP_HOME_OVERRIDE.reset(token)
 
 
+def default_app_home() -> Path:
+    """Return the platform-conventional home used when nothing BYO-specific is configured.
+
+    macOS uses ``~/Library/Application Support/KiroBYO`` rather than
+    ``~/.config/kiro-byo``. This is the *only* macOS home base: the native CLI
+    sidecar deliberately reuses it so the two paths cannot drift apart.
+    Windows and Linux values are byte-for-byte the pre-consolidation fallbacks.
+    """
+    if os.name == "nt":
+        base = os.environ.get("LOCALAPPDATA", "").strip()
+        return (Path(base) if base else Path.home() / "AppData" / "Local") / "KiroBYO"
+    if sys.platform == "darwin":
+        return Path.home() / "Library" / "Application Support" / "KiroBYO"
+    xdg = os.environ.get("XDG_CONFIG_HOME", "").strip()
+    return (Path(xdg) if xdg else Path.home() / ".config") / "kiro-byo"
+
+
+def default_native_cli_sidecar_home() -> Path:
+    """Return the directory holding BYO's native CLI pointer.
+
+    The pointer must survive Crew's sanitized prerequisite environment, which
+    retains ``LOCALAPPDATA``/``HOME`` but strips BYO variables. It therefore
+    cannot depend on ``KIRO_BYO_HOME`` or bootstrap state. Windows and Linux
+    keep their existing locations; macOS uses the same
+    :func:`default_app_home` base as app state instead of ``~/.config``.
+    """
+    if os.name == "nt":
+        local = os.environ.get("LOCALAPPDATA", "").strip()
+        if local:
+            return Path(local) / "KiroBYO"
+    elif sys.platform == "darwin":
+        return default_app_home()
+    xdg = os.environ.get("XDG_CONFIG_HOME", "").strip()
+    if xdg and Path(xdg).is_absolute():
+        return Path(xdg) / "kiro-byo"
+    return Path.home() / ".config" / "kiro-byo"
+
+
+def legacy_native_cli_sidecar_paths() -> tuple[Path, ...]:
+    """Return pre-consolidation macOS sidecar locations, read-only.
+
+    Before macOS unification the pointer lived under ``~/.config/kiro-byo``
+    (or ``XDG_CONFIG_HOME``). It is still *read* as a fallback when the new
+    location does not exist, so an existing install keeps working. BYO never
+    writes or deletes the legacy file automatically; an operator can re-run
+    the pointer setup to migrate to the unified location.
+    """
+    if sys.platform != "darwin":
+        return ()
+    xdg = os.environ.get("XDG_CONFIG_HOME", "").strip()
+    base = Path(xdg) / "kiro-byo" if xdg and Path(xdg).is_absolute() else Path.home() / ".config" / "kiro-byo"
+    return (base / "native-cli.json",)
+
+
 def app_home() -> Path:
     """Return Kiro BYO's persistent home directory.
 
@@ -124,13 +178,8 @@ def app_home() -> Path:
 
     # Portable installed fallback. Current Windows integration writes bootstrap
     # state, so this is mainly for future standalone/macOS/Linux packaging.
-    if sys.platform == "win32":
-        base = os.environ.get("LOCALAPPDATA", "").strip()
-        return (Path(base) if base else Path.home() / "AppData" / "Local") / "KiroBYO"
-    if sys.platform == "darwin":
-        return Path.home() / "Library" / "Application Support" / "KiroBYO"
-    xdg = os.environ.get("XDG_CONFIG_HOME", "").strip()
-    return (Path(xdg) if xdg else Path.home() / ".config") / "kiro-byo"
+    # macOS and the native CLI sidecar share the same base by design.
+    return default_app_home()
 
 
 def integration_state_path() -> Path:

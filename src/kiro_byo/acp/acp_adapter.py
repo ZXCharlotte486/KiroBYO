@@ -22,6 +22,7 @@ from typing import Any
 
 from .. import __version__
 from ..host.agent_projection import AgentProjection, from_session_params
+from ..paths import default_native_cli_sidecar_home, legacy_native_cli_sidecar_paths
 from ..platform import current_platform
 
 _AGENT_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,127}\Z")
@@ -43,36 +44,63 @@ def native_cli_sidecar_path() -> Path:
     RC1 probe children retain LOCALAPPDATA (Windows) / HOME, but strip BYO
     environment variables. This sidecar contains a PATH ONLY, never secrets,
     authorization, approval grants or a replacement for real ``whoami``.
+
+    On macOS this lives under the same application-support base as
+    :func:`kiro_byo.paths.app_home`, so app state and the pointer no longer
+    split between ``~/Library`` and ``~/.config``. Windows and Linux keep their
+    existing locations.
     """
-    local = os.environ.get("LOCALAPPDATA", "").strip() if current_platform().is_windows else ""
-    if local:
-        return Path(local) / "KiroBYO" / "native-cli.json"
-    config = os.environ.get("XDG_CONFIG_HOME", "").strip()
-    if config and Path(config).is_absolute():
-        return Path(config) / "kiro-byo" / "native-cli.json"
-    return Path.home() / ".config" / "kiro-byo" / "native-cli.json"
+    return default_native_cli_sidecar_home() / "native-cli.json"
+
+
+def _pointer_present(path: Path) -> bool:
+    """True when a sidecar exists, including a broken symbolic link.
+
+    A broken link must not silently fall through to a legacy location: the
+    strict reader below reports it as redirected input instead.
+    """
+    return path.exists() or path.is_symlink()
+
+
+def _read_native_cli_pointer(sidecar: Path) -> str:
+    """Read and validate one pointer file without following unsafe links."""
+    if sidecar.is_symlink():
+        raise LaunchRefused("native CLI sidecar may not be a symbolic link")
+    try:
+        if sidecar.stat().st_size > 4096:
+            raise LaunchRefused("native CLI sidecar exceeds 4 KiB")
+        payload = json.loads(sidecar.read_text(encoding="utf-8-sig"))
+    except LaunchRefused:
+        raise
+    except (OSError, UnicodeError, ValueError) as exc:
+        raise LaunchRefused(
+            f"{_NATIVE_CLI_ENV} is unset and BYO-owned native CLI pointer "
+            f"is unavailable: {type(exc).__name__}"
+        ) from exc
+    if not isinstance(payload, dict) or set(payload) != {"native_cli"} or not isinstance(payload["native_cli"], str):
+        raise LaunchRefused("native CLI sidecar is not a valid explicit CLI pointer")
+    return payload["native_cli"].strip()
 
 
 def _native_cli_path(*, launcher: Path | None = None) -> Path:
     raw = os.environ.get(_NATIVE_CLI_ENV, "").strip()
     if not raw:
-        sidecar = native_cli_sidecar_path()
-        if sidecar.is_symlink():
-            raise LaunchRefused("native CLI sidecar may not be a symbolic link")
-        try:
-            if sidecar.stat().st_size > 4096:
-                raise LaunchRefused("native CLI sidecar exceeds 4 KiB")
-            payload = json.loads(sidecar.read_text(encoding="utf-8-sig"))
-        except LaunchRefused:
-            raise
-        except (OSError, UnicodeError, ValueError) as exc:
-            raise LaunchRefused(
-                f"{_NATIVE_CLI_ENV} is unset and BYO-owned native CLI pointer "
-                f"is unavailable: {type(exc).__name__}"
-            ) from exc
-        if not isinstance(payload, dict) or set(payload) != {"native_cli"} or not isinstance(payload["native_cli"], str):
-            raise LaunchRefused("native CLI sidecar is not a valid explicit CLI pointer")
-        raw = payload["native_cli"].strip()
+        primary = native_cli_sidecar_path()
+        legacy = legacy_native_cli_sidecar_paths()
+        # Read the legacy macOS location only when the unified path is absent.
+        # An existing-but-invalid primary must fail closed rather than be
+        # masked by a stale legacy pointer.
+        candidates = (primary,) if (_pointer_present(primary) or not legacy) else (primary, *legacy)
+        raw = ""
+        for sidecar in candidates:
+            if not _pointer_present(sidecar):
+                continue
+            raw = _read_native_cli_pointer(sidecar)
+            break
+        if not raw:
+            # Neither location exists: report the standard unavailable error
+            # from the canonical path.
+            raw = _read_native_cli_pointer(primary)
     candidate = Path(raw)
     if not raw or not candidate.is_absolute() or not candidate.is_file():
         raise LaunchRefused(
