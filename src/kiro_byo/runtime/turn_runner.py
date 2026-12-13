@@ -1152,7 +1152,10 @@ class TurnRunnerMixin(PromptAdmissionMixin, ToolEffectPolicyMixin, AgentLoopMixi
         if state.dynamic_switches and round_ctx.role == "lead":
             state.served_model_id = round_ctx.model.model_id
             state.served_provider_id = round_ctx.provider.id
-        self._apply_provider_round_usage(state, outcome.turn, lead=(round_ctx.role == "lead"))
+        self._apply_provider_round_usage(
+            state, outcome.turn, lead=(round_ctx.role == "lead"),
+            round_model=round_ctx.model,
+        )
         from ..providers.usage_receipt import usage_receipt
         state.observe_provider_usage(round_ctx.provider.id, usage_receipt(outcome.turn.usage))
         state.observe_reasoning_call(provider=round_ctx.provider, model=round_ctx.model,
@@ -1168,10 +1171,25 @@ class TurnRunnerMixin(PromptAdmissionMixin, ToolEffectPolicyMixin, AgentLoopMixi
 
     @staticmethod
     def _apply_provider_round_usage(
-        state: _ProviderLoopState, turn: Any, *, lead: bool
+        state: _ProviderLoopState, turn: Any, *, lead: bool,
+        round_model: Any = None,
     ) -> None:
         if lead:
             state.served_model_id = turn.served_model or state.served_model_id
+            # Context occupancy is a separate, point-in-time measurement. Only
+            # the active lead's exact provider receipt may move it; child calls
+            # keep their own per-round usage and must not overwrite this meter.
+            usage = turn.usage
+            input_tokens = int(getattr(usage, "input_tokens", 0) or 0)
+            used = input_tokens + int(getattr(usage, "output_tokens", 0) or 0)
+            if input_tokens > 0 and used > 0:
+                state.context_used_tokens = used
+                window = getattr(round_model, "context_window", None)
+                if isinstance(window, int) and not isinstance(window, bool) and window > 0:
+                    size = CardinalSystem.effective_context_window(
+                        window, CardinalSystem.configured_context_limit())
+                    if isinstance(size, int) and not isinstance(size, bool) and size > 0:
+                        state.context_window_tokens = size
         state.add_usage(turn.usage)
 
     _handle_no_tool_round = turn_tool_control._handle_no_tool_round

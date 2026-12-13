@@ -17,7 +17,8 @@ from ..session.session_affinity import settle_turn_affinity
 from ..session.turn_recovery import cancellation_side_effect_receipt
 from ..diagnostics.telemetry import now_timestamp
 from .turn_telemetry_builder import (build_turn_telemetry, background_accounting_allowed,
-                                     build_background_accounting_telemetry)
+                                     build_background_accounting_telemetry,
+                                     usage_meta_from_state)
 
 
 def _count(value: Any) -> int:
@@ -83,20 +84,27 @@ def _provider_failure_envelope(
 
 class ProviderLoopTerminalMixin:
     def _provider_prompt_result(self, state: Any, stop_reason: str) -> dict[str, Any]:
-        """Add a fail-closed side-effect receipt to control-terminal results.
+        """Add additive terminal metadata without changing flat wire fields.
 
         ``TurnRunnerMixin`` places this mixin before
-        :class:`ProviderRoundProjectionMixin`, so the normal success path keeps
-        the unmodified projection. Only cancellation/interruption responses gain
-        additive ``_meta``; existing clients ignore unknown result fields.
+        :class:`ProviderRoundProjectionMixin`, so the legacy projection stays
+        the source of truth for ``stopReason``/token fields. Cancellation and
+        control-terminal responses gain the fail-closed side-effect receipt;
+        any response that reported usage also gains the namespaced ``kiro``
+        usage breakdown. Existing clients ignore unknown result fields.
         """
         result = ProviderRoundProjectionMixin._provider_prompt_result(state, stop_reason)
-        if stop_reason != "cancelled" and not getattr(state, "control_receipt_required", False):
-            return result
-        result["_meta"] = cancellation_side_effect_receipt(
-            getattr(state, "turn_session", None),
-            risk_seen=bool(getattr(state, "side_effect_risk_seen", False)),
-        )
+        meta: dict[str, Any] = {}
+        if stop_reason == "cancelled" or getattr(state, "control_receipt_required", False):
+            meta = cancellation_side_effect_receipt(
+                getattr(state, "turn_session", None),
+                risk_seen=bool(getattr(state, "side_effect_risk_seen", False)),
+            )
+        usage_meta = usage_meta_from_state(state)
+        if usage_meta:
+            meta.update(usage_meta)
+        if meta:
+            result["_meta"] = meta
         return result
 
     def _finish_interrupted_provider_round(

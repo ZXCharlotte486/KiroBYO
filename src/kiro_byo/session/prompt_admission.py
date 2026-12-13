@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from typing import Any, Callable
 from ..state_io import _file_transaction_lock
 from .steering import prepare_turn_steering
+from .turn_recovery import no_side_effect_receipt
 
 
 @dataclass(frozen=True)
@@ -88,7 +89,11 @@ def admit_prompt(ports: PromptAdmissionPorts, req_id: Any, params: dict[str, Any
             # binding. Do not clear a cancellation belonging to retirement.
             with session.state_lock:
                 if session.retired or ports.disconnected():
-                    ports.result(req_id, {"stopReason": "cancelled"})
+                    # No turn was admitted, so no tool could have run.
+                    ports.result(req_id, {
+                        "stopReason": "cancelled",
+                        "_meta": no_side_effect_receipt(),
+                    })
                     return
                 if session.cancel_requested_at < t_prompt:
                     session.cancel_event.clear()
@@ -107,7 +112,11 @@ def admit_prompt(ports: PromptAdmissionPorts, req_id: Any, params: dict[str, Any
                 resume_run_id = str(params.get("_kiro_resume_run_id") or "")
                 recovery_strategy = str(params.get("_kiro_recovery_strategy") or "")
                 if session.cancel_event.is_set() or session.retired:
-                    ports.result(req_id, {"stopReason": "cancelled"})
+                    # Cancelled before execute; no tool was admitted.
+                    ports.result(req_id, {
+                        "stopReason": "cancelled",
+                        "_meta": no_side_effect_receipt(),
+                    })
                 else:
                     purpose = ports.utility_purpose(session, params)
                     with session.state_lock:

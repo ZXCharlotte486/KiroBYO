@@ -157,6 +157,11 @@ class _ProviderLoopState:
     direct_input_observations: int = 0
     direct_usage_rounds: int = 0
     child_input_tokens: int | None = None
+    # Latest exact active-lead occupancy from one provider receipt. A
+    # point-in-time meter, never a summable turn counter; zero means no exact
+    # value was reported, so the telemetry basis stays ``unavailable``.
+    context_used_tokens: int = 0
+    context_window_tokens: int = 0
     provider_usage: dict[str, dict[str, Any]] = field(default_factory=dict)
     served_model_id: str = ""
     served_provider_id: str = ""
