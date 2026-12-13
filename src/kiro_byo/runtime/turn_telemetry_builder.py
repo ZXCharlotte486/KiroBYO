@@ -9,7 +9,7 @@ from __future__ import annotations
 from typing import Any, Callable
 
 from ..policy_packs import execution_policy_sha256
-from ..diagnostics.telemetry import TurnTelemetry
+from ..diagnostics.telemetry import TurnTelemetry, estimate_tool_schema_tokens
 from ..diagnostics.resource_attribution import attribute_session
 from ..diagnostics.utility_purpose import purpose_for_source
 from ..cardinal.reasoning_control import concrete_thinking_preference
@@ -64,6 +64,55 @@ def _safe_type_route_diagnostics(decision: Any, *, provider: str, model: str) ->
         return {"status": "projection_failed", "error_type": type(exc).__name__}
 
 
+def _context_usage(state: Any) -> tuple[int | None, str]:
+    """Exact current-prompt occupancy only; cumulative counters never qualify."""
+    for name in ("context_used_tokens", "last_round_context_used_tokens"):
+        value = getattr(state, name, None)
+        if type(value) is int and value > 0:
+            return value, "runtime_state"
+    return None, "unavailable"
+
+
+def _context_window(model: Any) -> tuple[int | None, str]:
+    """Declared model window, optionally capped by the user's context limit.
+
+    An unknown limit or model window stays unknown. No reference window is
+    synthesized, because Crew treats ``usage_update.size`` as authoritative.
+    """
+    declared = getattr(model, "context_window", None)
+    if type(declared) is not int or declared <= 0:
+        return None, "unavailable"
+    try:
+        from ..cardinal.cardinal_context import configured_context_limit
+        from ..config import effective_context_window
+        limit = configured_context_limit()
+        window = effective_context_window(declared, limit)
+    except Exception:
+        # Diagnostics must never turn a completed provider turn into a failure.
+        return None, "unavailable"
+    if type(window) is not int or window <= 0:
+        return None, "unavailable"
+    if type(limit) is int and limit < declared:
+        return window, "served_model_capped_by_config"
+    return window, "served_model_declared"
+
+
+def _tool_token_fields(state: Any, schema_bytes: Any) -> dict[str, Any]:
+    """Exact schema bytes plus a labelled estimate; never invent call tokens."""
+    estimate = estimate_tool_schema_tokens(schema_bytes)
+    call_tokens = getattr(state, "tool_call_tokens", None)
+    if type(call_tokens) is not int or call_tokens < 0:
+        call_tokens = None
+    return {
+        "tool_schema_token_estimate": estimate,
+        "tool_schema_token_basis": (
+            "estimated_bytes_div_4" if estimate is not None else "unavailable"),
+        "tool_call_tokens": call_tokens,
+        "tool_call_token_basis": (
+            "provider_reported" if call_tokens is not None else "unavailable"),
+    }
+
+
 def build_turn_telemetry(
     session: Any, state: Any, *, outcome: str,
     completed_at: float, total_ms: float, first_ms: float,
@@ -96,6 +145,9 @@ def build_turn_telemetry(
     route_details = _safe_type_route_diagnostics(routing_decision, provider=state.served_provider_id, model=state.served_model_id)
     if route_details is not None and getattr(state, "dynamic_transitions", None):
         route_details["dynamic_transitions"] = list(state.dynamic_transitions[:17])
+    context_used, context_used_basis = _context_usage(state)
+    context_window, context_window_basis = _context_window(served_spec)
+    tool_tokens = _tool_token_fields(state, getattr(state, "tool_schema_bytes", 0))
     return TurnTelemetry(
         request_source=source, request_source_basis=basis, request_parent_session_id=parent,
         request_utility_purpose=purpose_for_source(getattr(session, "active_utility_purpose", ""), source),
@@ -146,6 +198,11 @@ def build_turn_telemetry(
         cache_usage_reported=state.cache_usage_reported,
         cache_write_usage_reported=state.cache_write_usage_reported,
         reasoning_usage_reported=state.reasoning_usage_reported,
+        context_used_tokens=context_used,
+        context_window_tokens=context_window,
+        context_usage_basis=context_used_basis,
+        context_window_basis=context_window_basis,
+        **tool_tokens,
         error_kind=error_kind,
         error_category=error_category,
         error_site=error_site,

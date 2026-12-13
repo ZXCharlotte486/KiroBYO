@@ -55,6 +55,23 @@ class TurnTelemetry:
     cache_usage_reported: bool = False
     cache_write_usage_reported: bool = False
     reasoning_usage_reported: bool = False
+    # Current context occupancy is a different measurement from the cumulative
+    # input/output counters above: the latter sum every provider round and
+    # child call in one turn, while occupancy is one request's prompt plus its
+    # reply. ``None`` means no exact value was supplied; the basis string says
+    # why instead of inventing a meter reading.
+    context_used_tokens: int | None = None
+    context_window_tokens: int | None = None
+    context_usage_basis: str = ""
+    context_window_basis: str = ""
+    # Tool overhead is split into the serialized schema payload (bytes are
+    # exact for what BYO actually sends) and tool-call-related tokens, which
+    # are only present when an upstream reports them separately. A byte-derived
+    # token number is always labelled as an estimate.
+    tool_schema_token_estimate: int | None = None
+    tool_schema_token_basis: str = ""
+    tool_call_tokens: int | None = None
+    tool_call_token_basis: str = ""
     error_kind: str = ""
     error_category: str = ""
     # Filename/function/line only. No stack locals, secrets or prompt text.
@@ -196,6 +213,218 @@ def _bounded_turn_payload(turn: TurnTelemetry) -> dict[str, Any]:
     if not fits() and payload.get("provider_usage"):
         payload["provider_usage"] = None
     return payload
+
+
+USAGE_BREAKDOWN_SCHEMA_VERSION = 1
+# A conventional bytes-per-token heuristic, used only for an explicitly
+# labelled estimate. Serialized tool schemas are dense JSON, so this is not a
+# provider tokenizer and must never be reported as a measured token count.
+TOOL_SCHEMA_BYTES_PER_TOKEN = 4
+
+
+def _nonneg_int(value: Any) -> int | None:
+    """Return an exact nonnegative int, or None for unknown/invalid values."""
+    if type(value) is not int or value < 0:
+        return None
+    return value
+
+
+def _finite_nonneg(value: Any) -> float | None:
+    if isinstance(value, bool):
+        return None
+    try:
+        number = float(value)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    return number if math.isfinite(number) and number >= 0 else None
+
+
+def _share(numerator: Any, denominator: Any) -> float | None:
+    top = _finite_nonneg(numerator)
+    bottom = _finite_nonneg(denominator)
+    if top is None or bottom is None or bottom <= 0 or top > bottom:
+        # A share above 1 contradicts the counters; report unknown rather than
+        # publishing an impossible cache/context ratio.
+        return None
+    return round(top / bottom, 6)
+
+
+def estimate_tool_schema_tokens(schema_bytes: Any) -> int | None:
+    """Byte-derived estimate, not a provider tokenizer measurement."""
+    size = _nonneg_int(schema_bytes)
+    if size is None or size <= 0:
+        return None
+    return max(1, math.ceil(size / TOOL_SCHEMA_BYTES_PER_TOKEN))
+
+
+def build_usage_breakdown(
+    turn: TurnTelemetry,
+    *,
+    context_used_tokens: int | None = None,
+    context_window_tokens: int | None = None,
+) -> dict[str, Any]:
+    """Pure, bounded, content-free usage projection for one completed turn.
+
+    The two accounting scopes are deliberately kept separate:
+
+    * ``turn_totals`` are cumulative provider counters for every round and
+      child call in the turn. Re-sending the growing prompt in later rounds is
+      already included, so this must not be presented as context occupancy.
+    * ``context`` is a single current-prompt measurement. Callers may pass the
+      exact live values Crew uses for ``usage_update``; otherwise a value the
+      runtime recorded in the telemetry row is used. Missing values stay
+      ``None`` and are labelled unavailable.
+
+    Tool schema bytes are exact for the payload BYO serialized. The token
+    estimate is explicitly heuristic. Tool-call tokens are only populated when
+    an upstream reports them separately; otherwise they remain unavailable
+    (they are embedded in provider input/output counters and cannot be split
+    without a tokenizer or provider counter).
+    """
+    if context_used_tokens is None:
+        used = _nonneg_int(turn.context_used_tokens)
+        used_basis = turn.context_usage_basis or ("turn_field" if used is not None else "unavailable")
+        if used is None:
+            used_basis = "unavailable"
+    else:
+        used = _nonneg_int(context_used_tokens)
+        used_basis = "caller_supplied" if used is not None else "unavailable"
+
+    if context_window_tokens is None:
+        window = _nonneg_int(turn.context_window_tokens)
+        window_basis = turn.context_window_basis or ("turn_field" if window is not None else "unavailable")
+        if window is None:
+            window_basis = "unavailable"
+    else:
+        window = _nonneg_int(context_window_tokens)
+        window_basis = "caller_supplied" if window is not None else "unavailable"
+
+    observed_input = _nonneg_int(turn.cache_observed_input_tokens)
+    observed_read = _nonneg_int(turn.cache_observed_read_tokens)
+    cache_reported = bool(turn.cache_usage_reported) or int(turn.cached_tokens or 0) > 0
+    if (observed_input is not None and observed_read is not None
+            and observed_input > 0 and observed_read <= observed_input):
+        cache_share = round(observed_read / observed_input, 6)
+        cache_share_basis = "provider_observed_subset"
+        cache_share_denominator = observed_input
+        cache_share_numerator = observed_read
+    elif cache_reported:
+        cache_share = _share(turn.cached_tokens, turn.input_tokens)
+        cache_share_basis = "reported_tokens_share" if cache_share is not None else "unavailable"
+        cache_share_denominator = int(turn.input_tokens or 0) if cache_share is not None else 0
+        cache_share_numerator = int(turn.cached_tokens or 0) if cache_share is not None else 0
+    else:
+        cache_share = None
+        cache_share_basis = "unavailable"
+        cache_share_denominator = 0
+        cache_share_numerator = 0
+
+    schema_bytes = _nonneg_int(turn.tool_schema_bytes) or 0
+    schema_estimate = turn.tool_schema_token_estimate
+    if _nonneg_int(schema_estimate) is None:
+        schema_estimate = estimate_tool_schema_tokens(schema_bytes)
+    schema_basis = turn.tool_schema_token_basis or (
+        "estimated_bytes_div_4" if schema_estimate is not None else "unavailable")
+    call_tokens = _nonneg_int(turn.tool_call_tokens)
+    call_basis = turn.tool_call_token_basis or (
+        "provider_reported" if call_tokens is not None else "unavailable")
+
+    return {
+        "schema_version": USAGE_BREAKDOWN_SCHEMA_VERSION,
+        "kind": "turn_usage_breakdown",
+        "accounting_only": bool(turn.accounting_only),
+        "context": {
+            "used_tokens": used,
+            "window_tokens": window,
+            "used_ratio": _share(used, window),
+            "used_basis": used_basis,
+            "window_basis": window_basis,
+            # Largest exact single-call prompt observed, when the provider
+            # reported one. Diagnostic only; never substituted for occupancy.
+            "peak_direct_input_tokens": _nonneg_int(turn.peak_direct_input_tokens),
+            "scope": "current_prompt_occupancy",
+        },
+        "turn_totals": {
+            "input_tokens": _nonneg_int(turn.input_tokens) or 0,
+            "output_tokens": _nonneg_int(turn.output_tokens) or 0,
+            "cached_read_tokens": _nonneg_int(turn.cached_tokens) or 0,
+            "cached_write_tokens": _nonneg_int(turn.cache_write_tokens) or 0,
+            "reasoning_tokens": _nonneg_int(turn.reasoning_tokens) or 0,
+            "scope": "cumulative_across_provider_rounds",
+            "cache_read_reported": cache_reported,
+            "cache_write_reported": bool(turn.cache_write_usage_reported),
+            "reasoning_reported": bool(turn.reasoning_usage_reported),
+        },
+        "cache": {
+            "read_tokens": _nonneg_int(turn.cached_tokens) or 0,
+            "write_tokens": _nonneg_int(turn.cache_write_tokens) or 0,
+            "observed_input_tokens": observed_input,
+            "observed_read_tokens": observed_read,
+            "read_share": cache_share,
+            "read_share_basis": cache_share_basis,
+            "read_share_denominator_tokens": cache_share_denominator,
+            "read_share_numerator_tokens": cache_share_numerator,
+        },
+        "tools": {
+            "calls": _nonneg_int(turn.tool_calls) or 0,
+            "native_calls": _nonneg_int(turn.native_calls) or 0,
+            "search_calls": _nonneg_int(turn.tool_search_calls) or 0,
+            "active_tools": _nonneg_int(turn.active_tools) or 0,
+            "tool_ms": _finite_nonneg(turn.tool_ms),
+            "schema_bytes": schema_bytes,
+            "schema_token_estimate": schema_estimate,
+            "schema_token_basis": schema_basis,
+            "call_tokens": call_tokens,
+            "call_token_basis": call_basis,
+        },
+    }
+
+
+def usage_meta_payload(
+    turn: TurnTelemetry,
+    *,
+    context_used_tokens: int | None = None,
+    context_window_tokens: int | None = None,
+) -> dict[str, Any]:
+    """Compact ``_meta`` payload for a future ACP PromptResponse extension.
+
+    The shape is stable and namespaced so an ACP host that does not understand
+    it can ignore the whole object. No prompt or tool content is included.
+    """
+    breakdown = build_usage_breakdown(
+        turn,
+        context_used_tokens=context_used_tokens,
+        context_window_tokens=context_window_tokens,
+    )
+    context = breakdown["context"]
+    totals = breakdown["turn_totals"]
+    cache = breakdown["cache"]
+    tools = breakdown["tools"]
+    return {
+        "kiro": {
+            "kind": "turn_usage",
+            "schema_version": USAGE_BREAKDOWN_SCHEMA_VERSION,
+            "used_tokens": context["used_tokens"],
+            "window_tokens": context["window_tokens"],
+            "input_tokens": totals["input_tokens"],
+            "output_tokens": totals["output_tokens"],
+            "cache_read_tokens": totals["cached_read_tokens"],
+            "cache_write_tokens": totals["cached_write_tokens"],
+            "reasoning_tokens": totals["reasoning_tokens"],
+            "tool_calls": tools["calls"],
+            "tool_schema_bytes": tools["schema_bytes"],
+            "tool_schema_token_estimate": tools["schema_token_estimate"],
+            "tool_call_tokens": tools["call_tokens"],
+            "bases": {
+                "context": context["used_basis"],
+                "window": context["window_basis"],
+                "tool_schema_tokens": tools["schema_token_basis"],
+                "tool_call_tokens": tools["call_token_basis"],
+                "turn_totals": totals["scope"],
+            },
+            "accounting_only": breakdown["accounting_only"],
+        }
+    }
 
 
 class TurnTelemetryStore:
